@@ -1407,16 +1407,28 @@ function ivekKeres(p: Poligon, px: number): [number, number][][] {
   let s0 = 0, tmax = -1;
   for (let i = 0; i < n; i++) { const a = sim[(i - 3 + n) % n]!, b = sim[i]!, c = sim[(i + 3) % n]!; const t = Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))); if (t > tmax) { tmax = t; s0 = i; } }
   const P = Array.from({ length: n }, (_, i) => sim[(s0 + i) % n]!);
-  const hossz = (i: number, j: number) => { let L = 0; for (let k = i; k < j; k++) L += Math.hypot(P[k + 1]![0] - P[k]![0], P[k + 1]![1] - P[k]![1]); return L; };
   const tures = Math.max(0.04, px), jo = (f: ReturnType<typeof korIllesztes>) => !!f && f.err <= tures && f.R >= 1 && f.R <= 20;
   const ki: [number, number][][] = [];
   for (let i = 0; i < n - 10; ) {
     let j = i + 10; // ~1 m-es mag
     if (!jo(korIllesztes(P.slice(i, j + 1)))) { i++; continue; }
     while (j + 1 < n && jo(korIllesztes(P.slice(i, j + 2)))) j++;
-    const Q = P.slice(i, j + 1), a = Q[0]!, b = Q[Q.length - 1]!, hb = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
-    let nyil = 0; for (const [x, y] of Q) nyil = Math.max(nyil, Math.abs((b[0] - a[0]) * (a[1] - y) - (a[0] - x) * (b[1] - a[1])) / hb);
-    if (hossz(i, j) >= 1.5 && nyil >= 0.08) { ki.push(Q.map(([x, y]) => [x / px, y / px] as [number, number])); i = j; } else i++;
+    // (egyenletes görbület: a sor három harmada egyirányban, mindegyik a teljes irányváltozás ≥ 20 %-ával fordul – a
+    // lépcső, fülke, falsarok simítva is körre illhet, de ott a fordulás egy helyre esik; a sor végei – az egyenes falba
+    // átmenet – lerövidítve is próbálva)
+    const ir = (a: [number, number], b: [number, number]) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const iv = (Q: [number, number][]) => {
+      const a = Q[0]!, b = Q[Q.length - 1]!, hb = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
+      let nyil = 0; for (const [x, y] of Q) nyil = Math.max(nyil, Math.abs((b[0] - a[0]) * (a[1] - y) - (a[0] - x) * (b[1] - a[1])) / hb);
+      const fordul = (u: number, v: number) => { const a0 = ir(Q[u]!, Q[Math.min(u + 3, v)]!), a1 = ir(Q[Math.max(v - 3, u)]!, Q[v]!); let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+      const nQ = Q.length - 1; if (nQ < 9) return false;
+      const T = fordul(0, nQ), h3 = [fordul(0, Math.round(nQ / 3)), fordul(Math.round(nQ / 3), Math.round((2 * nQ) / 3)), fordul(Math.round((2 * nQ) / 3), nQ)];
+      let L = 0; for (let k = 1; k < Q.length; k++) L += Math.hypot(Q[k]![0] - Q[k - 1]![0], Q[k]![1] - Q[k - 1]![1]);
+      return L >= 1.5 && nyil >= 0.08 && h3.every((d) => Math.sign(d) === Math.sign(T) && Math.abs(d) >= 0.2 * Math.abs(T));
+    };
+    const Q0 = P.slice(i, j + 1); let talalt: [number, number][] | null = null;
+    for (let v = 0; !talalt && 2 * v * 3 < Q0.length; v++) for (const [u0, u1] of [[v, v], [2 * v, 0], [0, 2 * v]] as [number, number][]) { const Q = Q0.slice(u0, Q0.length - u1); if (Q.length >= 10 && iv(Q)) { talalt = Q; break; } }
+    if (talalt) { ki.push(talalt.map(([x, y]) => [x / px, y / px] as [number, number])); i = j; } else i++;
   }
   return ki;
 }
@@ -1461,11 +1473,10 @@ function ivKiterjeszt(r: Raszter, ivek: [number, number][][]): [number, number][
     };
     let t0 = tovabb(sz[0]!, -irany), t1 = tovabb(sz[sz.length - 1]!, irany);
     if (irany < 0) [t0, t1] = [t1, t0];
-    // azonos ív (közeli kör): összevonás – a kör a hosszabb magé, a szögtartomány az együttesé
+    // azonos ív (közeli kör): a hosszabb magú változat marad (a különböző körök szögtartománya nem vonható össze)
     const mag = Math.abs(sz[sz.length - 1]! - sz[0]!) * k.R;
-    const m = ki.find((e) => Math.hypot(e.cx - cx, e.cy - cy) * px < 0.5 && Math.abs(e.R - R) * px < 0.4);
-    if (m && mag > m.mag) { m.cx = cx; m.cy = cy; m.R = R; m.mag = mag; }
-    if (m) { let a0 = t0, a1 = t1; const kozep = (m.t0 + m.t1) / 2; while ((a0 + a1) / 2 - kozep > Math.PI) { a0 -= 2 * Math.PI; a1 -= 2 * Math.PI; } while ((a0 + a1) / 2 - kozep < -Math.PI) { a0 += 2 * Math.PI; a1 += 2 * Math.PI; } m.t0 = Math.min(m.t0, a0); m.t1 = Math.max(m.t1, a1); }
+    const m = ki.find((e) => Math.hypot(e.cx - cx, e.cy - cy) * px < 0.6 && Math.abs(e.R - R) * px < 0.5);
+    if (m) { if (mag > m.mag) Object.assign(m, { cx, cy, R, t0, t1, mag }); }
     else ki.push({ cx, cy, R, t0, t1, mag });
   }
   return ki.map(({ cx, cy, R, t0, t1 }) => { const n = Math.max(2, Math.ceil(((t1 - t0) * R * px) / 0.1)); return Array.from({ length: n + 1 }, (_, i) => { const a = t0 + ((t1 - t0) * i) / n; return [cx + Math.cos(a) * R, cy + Math.sin(a) * R] as [number, number]; }); });
@@ -1521,14 +1532,22 @@ function pontKeruleten(q: Poligon, t: number): [number, number] {
  * helyére az ív pontjai (1 cm-es ritkítással).
  */
 export function ivekBeilleszt(q: Poligon, ivek: [number, number][][], px: number): Poligon {
-  for (const iv0 of ivek) {
+  // (a hosszabb ív előbb; a már beillesztettel átfedő – ugyanannak a falnak másik köre – kimarad)
+  const hosszIv = (iv: [number, number][]) => iv.slice(1).reduce((t, v, k) => t + Math.hypot(v[0] - iv[k]![0], v[1] - iv[k]![1]), 0);
+  const kesz: [number, number][] = [];
+  for (const iv0 of [...ivek].sort((a, b) => hosszIv(b) - hosszIv(a))) {
     let iv = iv0;
+    if (kesz.length && iv.filter(([x, y]) => kesz.some(([u, v]) => Math.hypot(u - x, v - y) * px < 0.3)).length > 0.3 * iv.length) continue;
     const A = keruletiVetulet(q, iv[0]![0], iv[0]![1]), B = keruletiVetulet(q, iv[iv.length - 1]![0], iv[iv.length - 1]![1]);
     const M = keruletiVetulet(q, iv[iv.length >> 1]![0], iv[iv.length >> 1]![1]);
     const a = iv[0]!, b = iv[iv.length - 1]!, hb = Math.hypot(b[0] - a[0], b[1] - a[1]);
     let nyil = 0; for (const [x, y] of iv) nyil = Math.max(nyil, Math.abs((b[0] - a[0]) * (a[1] - y) - (a[0] - x) * (b[1] - a[1])) / hb);
     // az ív végei a körvonalon (0,6 m-en belül), a közepe legfeljebb a húrmagasságnyira (+0,3 m) – különben a körvonal
     // ott mást követ (levágott kiugrás, más szerkezet)
+    // (valódi ív: a húrjától ≥ 8 cm-re tér el, és ≥ 15°-ot fordul – a majdnem egyenes „ív” csak lépcsőt vágna)
+    const kr = korIllesztes(iv.map(([x, y]) => [x * px, y * px]));
+    let ivH = 0; for (let k = 1; k < iv.length; k++) ivH += Math.hypot(iv[k]![0] - iv[k - 1]![0], iv[k]![1] - iv[k - 1]![1]);
+    if (nyil * px < 0.08 || !kr || (ivH * px) / kr.R < (15 * Math.PI) / 180) continue;
     if (A.d > 0.6 / px || B.d > 0.6 / px || M.d > nyil + 0.3 / px) continue;
     const L = A.L, elore = (t0: number, t1: number) => (t1 - t0 + L) % L;
     let tA = A.t, tB = B.t;
@@ -1551,7 +1570,7 @@ export function ivekBeilleszt(q: Poligon, ivek: [number, number][][], px: number
     };
     const Ap = pontKeruleten(q, tA), Bp = pontKeruleten(q, tB);
     dp([Ap, ...iv.slice(1, -1), Bp]);
-    q = [...ritka, Bp, ...tartott.map((e) => e.v)];
+    q = [...ritka, Bp, ...tartott.map((e) => e.v)]; kesz.push(...iv);
   }
   return q;
 }
