@@ -195,6 +195,15 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
     allit(); window.addEventListener('resize', allit); const t = window.setInterval(allit, 2000);
     return () => { window.removeEventListener('resize', allit); window.clearInterval(t); };
   }, []);
+  // a rögzített 2D / 3D nézet magassága → --nezo-mag: a lapozó sáv ehhez, a nézet aljához ragad (nem csúszik rá a rajzra)
+  const nezoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const gy = document.documentElement, el = nezoRef.current;
+    if (!rogzit || !el || typeof ResizeObserver === 'undefined') { gy.style.setProperty('--nezo-mag', '0px'); return; }
+    const all = () => gy.style.setProperty('--nezo-mag', `${Math.round(el.getBoundingClientRect().height)}px`);
+    all(); const ro = new ResizeObserver(all); ro.observe(el);
+    return () => { ro.disconnect(); gy.style.setProperty('--nezo-mag', '0px'); };
+  }, [rogzit, nezoRef.current]);
   const setRogzit = (v: boolean) => { setRogzit0(v); try { localStorage.setItem('ekm-nezo-rogzit', v ? '1' : '0'); } catch { /* */ } };
   /** A 3D modell méretezése: belső (alap – a fal belső síkjai, belmagasság) vagy külső (a hőszigetelés külső síkja, szintmagasság). */
   // a 3D modellben / a listában / a 2D rajzon kijelölt nyílászáró (lap, al.nyilasok-index)
@@ -587,7 +596,9 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
       const doboz: [number, number, number, number] = [tx(h.hely[0]!), ty(h.hely[1]!), tx(h.hely[2]!), ty(h.hely[3]!)];
       if (h.tipus === 'burok_kifolyik' || h.tipus === 'burok_hianyzik') {
         const b = burokIgazit(al.r!, burok, doboz, h.tipus === 'burok_kifolyik' ? 'be' : 'ki', aLap?.lap);
-        if (b) return { tipus: 'burok', burok: b, szoveg: 'a hőburok a jelölt helyen a fal külső síkjára' };
+        // (csak ha tényleg változtat – eddig a változatlan burkot is „alkalmazva”-ként jelezte; CSH Otthon tetőtér)
+        const valtozik = (u: typeof burok) => !u || u.length !== burok.length || u.some((q, i) => { const r = burok[i]!; return q.length !== r.length || q.some(([x, y], j) => Math.hypot(x - r[j]![0], y - r[j]![1]) * al.r!.mPerPt > 0.02); });
+        if (b && valtozik(b)) return { tipus: 'burok', burok: b, szoveg: 'a hőburok a jelölt helyen a fal külső síkjára' };
       }
       if (h.tipus === 'fal_hianyzik') {
         const sav = aLap ? falKeres(aLap.lap, al.r!, doboz) : null;
@@ -1419,7 +1430,7 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
       {mintaFajta && <MintaLakasok fajta={mintaFajta} modosit={modosit} ugrik={ugrik} />}
 
       {al && aLap && (
-          <div class={rogzit ? 'nezo-rogzitett' : undefined}>
+          <div class={rogzit ? 'nezo-rogzitett' : undefined} ref={nezoRef}>
           <div style="position:relative;margin-bottom:8px">
             {/* 2D / 3D nézetváltó a bal felső sarokban */}
             <div role="group" aria-label="Nézet" style="position:absolute;left:10px;top:10px;z-index:3;display:flex;border:1px solid #D1D5DB;border-radius:8px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)">

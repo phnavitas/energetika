@@ -438,15 +438,16 @@ function App() {
           </div>
           {tavoli && (
             <>
-              {/* a projektlista egyértelmű, külön gombbal érhető el (a megnyitott projekt kártyája is oda visz) */}
-              <button class={`gomb projektek-gomb${nezet === 'projektek' ? ' aktiv' : ''}`} onClick={() => setNezet('projektek')}>
-                <span aria-hidden="true">☰</span> Összes projekt <span class="halkabb">– megnyitás, új projekt</span>
-              </button>
-              <button class={`projekt-gomb${nezet === 'projektek' ? ' aktiv' : ''}`} onClick={() => setNezet('projektek')} title="Váltás másik projektre: Összes projekt">
+              {/* a megnyitott projekt egy kártyán: név, mentés állapota, alatta egyetlen egyértelmű gomb a projektlistához
+                  (megnyitás, új projekt) – 2026-11-29, Balázs: „egyértelműbb és tisztább gombbal” */}
+              <div class={`projekt-kartya${nezet === 'projektek' ? ' aktiv' : ''}`}>
                 <span class="halkabb">Megnyitott projekt</span>
-                <strong>{p.meta.nev || 'Névtelen projekt'}</strong>
+                <strong title={p.meta.nev || 'Névtelen projekt'}>{p.meta.nev || 'Névtelen projekt'}</strong>
                 <span class={`jel ${mentesOsztaly}`}>{mentesSzoveg}</span>
-              </button>
+                <button class="gomb projektek-gomb" onClick={() => setNezet('projektek')} aria-current={nezet === 'projektek' ? 'page' : undefined}>
+                  Projektek – megnyitás, új
+                </button>
+              </div>
             </>
           )}
           <ol class="lepesek">
