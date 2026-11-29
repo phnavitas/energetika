@@ -8,7 +8,7 @@ import { pecsetKinyer, type PecsetAdat } from '@terv/pecset';
 import type { SzurkeKep } from '@terv/autohelyiseg';
 import { eltolas, fedettArany } from '@terv/fedes';
 import { raszterFalPlusz } from './aiJavitas';
-import { burokAuto, burokFalak, burokMeres, burokTomeg, burokTomegKezi, csatlakozasok, elKornyezet, kulsoSikra, kulsoSraff, nyilasEl, bennE, terulet, type Poligon } from '@terv/burok';
+import { burokAuto, burokFalak, burokMeres, burokTomeg, burokTomegKezi, csatlakozasok, elKornyezet, kulsoSikra, kulsoSraff, nyilasEl, bennE, terulet, vekonyUNelkul, ivLancok, type Poligon } from '@terv/burok';
 import { racsKontur } from '@terv/racsKontur';
 import type { TervNyilas } from '@terv/nyilaszarok';
 import { pdfLapok, alaprajzFeldolgoz, metszetFeldolgoz, eszakJavitas, eszakJavitasMent, type TervLap, type AlaprajzFeldolgozas } from '@terv/elemzes';
@@ -297,8 +297,13 @@ export function burok3dCache(i: number, r: NonNullable<AlaprajzFeldolgozas['r']>
  * falsávok belső síkja –; különben a raszteres (külső: tömeg, belső: helyiségek széle).
  */
 export function burokFelismertSik(r: NonNullable<AlaprajzFeldolgozas['r']>, fut: Set<number>, lap: Lap | undefined, a: AlaprajzFeldolgozas | undefined, belso: boolean): Poligon[] {
-  const tomeg = burokTomeg(r, fut, lap ? nevFeliratok(lap) : undefined, a ? vartTer(a) : undefined);
-  const rk = lap && a ? racsBurok(r, lap, fut, tomeg, a) : null;
+  // (a 50 cm-nél keskenyebb, hosszú bevágás – a falréteg két oldala közé befutó burok – betöltve: vekonyUNelkul)
+  const vU = (P: Poligon[]) => P.map((q) => vekonyUNelkul(q, 0.5 / r.mPerPt));
+  const tomeg = vU(burokTomeg(r, fut, lap ? nevFeliratok(lap) : undefined, a ? vartTer(a) : undefined));
+  // (a rácskontúr tengelyirányú: íves falú háznál – a tömegben ≥ 2 m ív – a tömeg marad)
+  const ivek = tomeg.flatMap((q) => ivLancok(q, r.mPerPt));
+  const ivHossz = ivek.reduce((t, iv) => t + iv.slice(1).reduce((u, v, i) => u + Math.hypot(v[0] - iv[i]![0], v[1] - iv[i]![1]), 0), 0) * r.mPerPt;
+  const rk0 = lap && a && ivHossz < 2 ? racsBurok(r, lap, fut, tomeg, a) : null, rk = rk0 ? vU(rk0) : null;
   if (rk) return belso ? burokMeres(r, rk).map((els) => els.map((e) => e.belso[0])) : rk;
   return belso ? burokAuto(r, fut, lap ? nevFeliratok(lap) : undefined, a ? vartTer(a) : undefined) : tomeg;
 }

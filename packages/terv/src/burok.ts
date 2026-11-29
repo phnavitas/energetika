@@ -731,7 +731,8 @@ function kiugrasLevag(p0: Poligon, r: Raszter, feliratok: { x: number; y: number
 const pontBenneP = (p: Poligon, x: number, y: number) => { let b = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i]!, [xj, yj] = p[j]!; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) b = !b; } return b; };
 
 /** A maszk (rácscellák) külső körvonalai lapkoordinátában, egyszerűsítve (Douglas–Peucker, ferde fal, derékszög). */
-function maszkKorvonal(r: Raszter, m: Uint8Array, befele = true, tart?: (sav: Poligon, cel: Poligon) => boolean, feliratok?: { x: number; y: number }[]): Poligon[] {
+/** A maszk nyers (cellahatár menti, lépcsős) körvonalai rácsegységben – a külsők pozitív előjelűek. */
+function nyersHurkok(r: Raszter, m: Uint8Array): Poligon[] {
   const { w, h } = r;
   // határélek: a maszkos cella bal oldalán haladva (y lefelé nő) – irányított élek csúcsról csúcsra
   const be = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && m[y * w + x] === 1;
@@ -758,9 +759,13 @@ function maszkKorvonal(r: Raszter, m: Uint8Array, befele = true, tart?: (sav: Po
     }
     if (pts.length >= 4) hurkok.push(pts);
   }
+  return hurkok;
+}
+function maszkKorvonal(r: Raszter, m: Uint8Array, befele = true, tart?: (sav: Poligon, cel: Poligon) => boolean, feliratok?: { x: number; y: number }[], ivMagok?: [number, number][][]): Poligon[] {
+  const hurkok = nyersHurkok(r, m);
   const min = 4 / (r.px * r.px);
   const kulsok = hurkok.filter((p) => terulet(p) > min); // a cella bal oldali bejárásánál a külső határ pozitív előjelű
-  return kulsok.map((p) => { const g = globalThis as any; let q = g.NOFS ? p : fulkeSimit(p, 0.7 / r.px, 6 / r.px, befele, 0.15 / r.px, 1.5 / r.px, 0, tart); q = egyszerusit(q, 0.12 / r.px); if (!g.NOFO) q = ferdeOsszevon(q, 0.6 / r.px, 0.7 / r.px, 2.5 / r.px, 3.0 / r.px); if (!g.NODR) q = derekszog(q, 1.5 / r.px, 0.2 / r.px); if (!g.NOFS && !g.NODR) q = fulkeSimit(q, 0.7 / r.px, 6 / r.px, befele, 0, 0, 0.4 / r.px, tart); if (!g.NOFE) q = ferdeEllenoriz(q, r, m); if (!befele && !g.NOBH) q = beharapasKitolt(q, r); if (feliratok && !g.NOKL) q = kiugrasLevag(q, r, feliratok); return q.map(([gx, gy]) => [Math.round(lapX(r, gx) * 10) / 10, Math.round(lapY(r, gy) * 10) / 10] as [number, number]); })
+  return kulsok.map((p) => { const g = globalThis as any; let q = g.NOFS ? p : fulkeSimit(p, 0.7 / r.px, 6 / r.px, befele, 0.15 / r.px, 1.5 / r.px, 0, tart); q = egyszerusit(q, 0.12 / r.px); if (!g.NOFO) q = ferdeOsszevon(q, 0.6 / r.px, 0.7 / r.px, 2.5 / r.px, 3.0 / r.px); if (!g.NODR) q = derekszog(q, 1.5 / r.px, 0.2 / r.px); if (!g.NOFS && !g.NODR) q = fulkeSimit(q, 0.7 / r.px, 6 / r.px, befele, 0, 0, 0.4 / r.px, tart); if (!g.NOFE) q = ferdeEllenoriz(q, r, m); if (!befele && !g.NOBH) q = beharapasKitolt(q, r); if (feliratok && !g.NOKL) q = kiugrasLevag(q, r, feliratok); if (!g.NOIV) q = ivekBeilleszt(q, g.NOIVK ? ivekKeres(p, r.px) : ivKiterjeszt(r, [...(ivMagok ?? []), ...ivekKeres(p, r.px)]), r.px); return q.map(([gx, gy]) => [Math.round(lapX(r, gx) * 10) / 10, Math.round(lapY(r, gy) * 10) / 10] as [number, number]); })
     .filter((p) => p.length >= 3);
 }
 
@@ -1152,7 +1157,7 @@ export function burokTomeg(r: Raszter, futott: ReadonlySet<number>, zsebTilto?: 
     if (q.length * r.px * r.px <= 1.5 && !q.some((k) => r.cimke[k]! >= 2 && !H[k])) for (const k of q) M[k] = 1;
   }
   if (vart) pecsetesFoltok(r, M, vart.filter((v) => futott.has(v.ri)));
-  return maszkKorvonal(r, M, false, fulkeFalVedo(r), vart?.filter((v) => futott.has(v.ri)));
+  return maszkKorvonal(r, M, false, fulkeFalVedo(r), vart?.filter((v) => futott.has(v.ri)), kulsoIvMagok(r, H));
 }
 
 /**
@@ -1327,4 +1332,250 @@ export function elKornyezet(r: Raszter, pol: Poligon[], futott: ReadonlySet<numb
       return ki;
     });
   });
+}
+
+/**
+ * Vékony bevágás / nyúlvány eltávolítása a hőburokból (2026-11-29, Balázs: „tetőtérben a dupla hőburok vonal fura” –
+ * Tata, Baji u. tetőtér: a gyerekszoba és a loggia közti fal 28 cm-es falazata és 15 cm-es hőszigetelése közt a burok
+ * 4,5 m mélyen „be-ki” futott, így a falsáv külön keretet kapott). Ha három egymást követő él U alakot ad – az első és a
+ * harmadik ellentétes irányú, közel egyforma hosszú, a középső (az U alja) maxW-nél rövidebb –, az U alját és két
+ * csúcsát elhagyjuk: a bevágás betelik (a nyúlványhoz nem nyúlunk). Utána az egy egyenesbe eső csúcsok összevonása.
+ */
+export function vekonyUNelkul(p: Poligon, maxW: number): Poligon {
+  let q = p.slice();
+  for (let kor = 0; kor < 8; kor++) {
+    let valt = false; const n = q.length; if (n < 6) break;
+    let T = 0; for (let j = 0; j < n; j++) { const a = q[j]!, b = q[(j + 1) % n]!; T += a[0] * b[1] - b[0] * a[1]; }
+    const ir = Math.sign(T);
+    for (let i = 0; i < n; i++) {
+      const B = q[i]!, C = q[(i + 1) % n]!, D = q[(i + 2) % n]!, E = q[(i + 3) % n]!;
+      const l1 = Math.hypot(C[0] - B[0], C[1] - B[1]), l2 = Math.hypot(D[0] - C[0], D[1] - C[1]), l3 = Math.hypot(E[0] - D[0], E[1] - D[1]);
+      if (!(l2 > 0 && l2 < maxW && l1 > 2 * l2 && l3 > 2 * l2)) continue;
+      // (csak bevágás – az U alján mindkét csúcs homorú –: a burok a falat magába foglalja, a külső síkig)
+      const kC = (C[0] - B[0]) * (D[1] - C[1]) - (C[1] - B[1]) * (D[0] - C[0]), kD = (D[0] - C[0]) * (E[1] - D[1]) - (D[1] - C[1]) * (E[0] - D[0]);
+      if (Math.sign(kC) === ir || Math.sign(kD) === ir) continue;
+      const cos = ((C[0] - B[0]) * (E[0] - D[0]) + (C[1] - B[1]) * (E[1] - D[1])) / (l1 * l3);
+      if (cos > -0.98 || Math.abs(l1 - l3) > Math.max(maxW, 0.1 * Math.max(l1, l3))) continue;
+      // (C és D elhagyása: B → E; ha az U két szára nem egyforma hosszú, E a B-n át, a szárakra merőlegesen vetítve)
+      const ux = (C[0] - B[0]) / l1, uy = (C[1] - B[1]) / l1, t = (E[0] - B[0]) * ux + (E[1] - B[1]) * uy;
+      const E2: [number, number] = [E[0] - t * ux, E[1] - t * uy];
+      const ki = new Set([(i + 1) % n, (i + 2) % n]);
+      q = q.map((v, j) => (j === (i + 3) % n ? E2 : v)).filter((_, j) => !ki.has(j));
+      valt = true; break;
+    }
+    if (!valt) break;
+  }
+  // egy egyenesbe eső, ill. egybeeső csúcsok
+  const ki: Poligon = [];
+  for (let j = 0; j < q.length; j++) {
+    const A = ki.length ? ki[ki.length - 1]! : q[q.length - 1]!, B = q[j]!, C = q[(j + 1) % q.length]!;
+    if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 1e-6) continue;
+    const ker = (B[0] - A[0]) * (C[1] - B[1]) - (B[1] - A[1]) * (C[0] - B[0]);
+    if (Math.abs(ker) < 1e-6 * Math.hypot(B[0] - A[0], B[1] - A[1]) * Math.hypot(C[0] - B[0], C[1] - B[1]) + 1e-9) continue;
+    ki.push(B);
+  }
+  return ki.length >= 3 ? ki : p;
+}
+
+/**
+ * ÍVES FAL (2026-11-29, Balázs: „íves falfelismerés nem jó” – Tata, Baji u.: a zárterkélyek R 4,00-s íves falán a hőburok
+ * húrokkal, a falon át futott). A maszk nyers (lépcsős) körvonalát 0,3 m-en simítva, 0,1 m-enként mintavételezve
+ * körívsorokat keresünk: legalább 1,5 m hosszú, R 1–20 m, a húrtól ≥ 8 cm-re eltérő, legfeljebb 4 cm (ill. egy cella)
+ * hibával körre illő sor. Az egyszerűsített (derékszögesített) körvonalban az ív két végpontja közti szakaszt az ív
+ * pontjaira cseréljük. Egyenes falon a sor nem görbül (R nagy), saroknál nem illik körre – ott nincs változás.
+ */
+function korIllesztes(Q: [number, number][]): { cx: number; cy: number; R: number; err: number } | null {
+  const n = Q.length; if (n < 3) return null;
+  let mx = 0, my = 0; for (const [x, y] of Q) { mx += x; my += y; } mx /= n; my /= n;
+  let suu = 0, svv = 0, suv = 0, suuu = 0, svvv = 0, suvv = 0, svuu = 0;
+  for (const [x, y] of Q) { const u = x - mx, v = y - my; suu += u * u; svv += v * v; suv += u * v; suuu += u * u * u; svvv += v * v * v; suvv += u * v * v; svuu += v * u * u; }
+  const D = suu * svv - suv * suv; if (Math.abs(D) < 1e-12) return null;
+  const b1 = (suuu + suvv) / 2, b2 = (svvv + svuu) / 2;
+  const uc = (b1 * svv - b2 * suv) / D, vc = (b2 * suu - b1 * suv) / D;
+  const cx = uc + mx, cy = vc + my, R = Math.sqrt(uc * uc + vc * vc + (suu + svv) / n);
+  let err = 0; for (const [x, y] of Q) err = Math.max(err, Math.abs(Math.hypot(x - cx, y - cy) - R));
+  return { cx, cy, R, err };
+}
+function ivekKeres(p: Poligon, px: number): [number, number][][] {
+  const n0 = p.length; if (n0 < 20) return [];
+  // simítás (a lépcső eltűnik) és ritkítás – rácsegységben
+  const W = Math.max(1, Math.round(0.15 / px)), S = Math.max(1, Math.round(0.1 / px));
+  const sim: [number, number][] = [];
+  for (let i = 0; i < n0; i += S) { let x = 0, y = 0; for (let k = -W; k <= W; k++) { const q = p[(i + k + n0) % n0]!; x += q[0]; y += q[1]; } sim.push([(x / (2 * W + 1)) * px, (y / (2 * W + 1)) * px]); }
+  const n = sim.length; if (n < 15) return [];
+  // kezdés a legélesebb törésnél (sarok) – így ív nem esik ketté a bejárás elején
+  let s0 = 0, tmax = -1;
+  for (let i = 0; i < n; i++) { const a = sim[(i - 3 + n) % n]!, b = sim[i]!, c = sim[(i + 3) % n]!; const t = Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))); if (t > tmax) { tmax = t; s0 = i; } }
+  const P = Array.from({ length: n }, (_, i) => sim[(s0 + i) % n]!);
+  const hossz = (i: number, j: number) => { let L = 0; for (let k = i; k < j; k++) L += Math.hypot(P[k + 1]![0] - P[k]![0], P[k + 1]![1] - P[k]![1]); return L; };
+  const tures = Math.max(0.04, px), jo = (f: ReturnType<typeof korIllesztes>) => !!f && f.err <= tures && f.R >= 1 && f.R <= 20;
+  const ki: [number, number][][] = [];
+  for (let i = 0; i < n - 10; ) {
+    let j = i + 10; // ~1 m-es mag
+    if (!jo(korIllesztes(P.slice(i, j + 1)))) { i++; continue; }
+    while (j + 1 < n && jo(korIllesztes(P.slice(i, j + 2)))) j++;
+    const Q = P.slice(i, j + 1), a = Q[0]!, b = Q[Q.length - 1]!, hb = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
+    let nyil = 0; for (const [x, y] of Q) nyil = Math.max(nyil, Math.abs((b[0] - a[0]) * (a[1] - y) - (a[0] - x) * (b[1] - a[1])) / hb);
+    if (hossz(i, j) >= 1.5 && nyil >= 0.08) { ki.push(Q.map(([x, y]) => [x / px, y / px] as [number, number])); i = j; } else i++;
+  }
+  return ki;
+}
+/**
+ * Az ív meghosszabbítása a körén: a nyers körvonal az íves fal ablakainál (ferde nyílás – a tengelyirányú ablakhíd nem
+ * zárja) a falba benyúlik, így csak az ív egy-egy darabját követi. A kör mentén (0,05 m-enként) mindkét irányba
+ * továbbmegyünk, amíg a falsáv (fal / nyílás – a kör falfelőli oldalán 0,6 m-en belül) folytatódik; legfeljebb 2,5 m-es
+ * rés (ablak) után is, ha utána a fal folytatódik. Helyiségbe (a körön 0,15 m-en belül helyiségcella) nem fut.
+ * Az azonos körű darabok egy ívvé olvadnak.
+ */
+const falSavTar = new WeakMap<Raszter, Uint8Array>();
+function ivKiterjeszt(r: Raszter, ivek: [number, number][][]): [number, number][][] {
+  if (!ivek.length) return ivek;
+  const { w, h, px } = r; let F = falSavTar.get(r);
+  if (!F) { const sraff = kulsoSraff(r); F = new Uint8Array(w * h); for (let k = 0; k < w * h; k++) if ((r.fal[k] && !sraff[k]) || r.nyilas[k]) F[k] = 1; falSavTar.set(r, F); }
+  const cel = (x: number, y: number) => { const cx = Math.floor(x), cy = Math.floor(y); return cx < 0 || cy < 0 || cx >= w || cy >= h ? -1 : cy * w + cx; };
+  const ki: { cx: number; cy: number; R: number; t0: number; t1: number; mag: number }[] = [];
+  for (const iv of ivek) {
+    const k = korIllesztes(iv.map(([x, y]) => [x * px, y * px])); if (!k) continue;
+    const cx = k.cx / px, cy = k.cy / px, R = k.R / px;
+    // a szögek folytonosan (az ív bejárási irányában)
+    const sz: number[] = []; for (const [x, y] of iv) { let a = Math.atan2(y - cy, x - cx); if (sz.length) { const e = sz[sz.length - 1]!; while (a - e > Math.PI) a -= 2 * Math.PI; while (a - e < -Math.PI) a += 2 * Math.PI; } sz.push(a); }
+    const irany = Math.sign(sz[sz.length - 1]! - sz[0]!) || 1;
+    // a fal melyik oldalon: kifelé (R+) vagy befelé (R−)
+    const savban = (a: number, o: number) => { for (let t = 0.02; t <= 0.6; t += px / 2) { const q = cel(cx + Math.cos(a) * (R + o * t / px), cy + Math.sin(a) * (R + o * t / px)); if (q >= 0 && F![q]) return true; } return false; };
+    let be = 0, kif = 0; for (const a of sz) { if (savban(a, -1)) be++; if (savban(a, 1)) kif++; }
+    const o = be >= kif ? -1 : 1;
+    const szobaban = (a: number) => { for (let t = -0.15; t <= 0.15; t += px) { const q = cel(cx + Math.cos(a) * (R + t / px), cy + Math.sin(a) * (R + t / px)); if (q >= 0 && r.cimke[q]! >= 2) return true; } return false; };
+    // a kör a fal síkja: falfelől 0,2 m-en belül fal, a másik oldalon 0,06–0,2 m-en nincs
+    const sav = (a: number, o2: number, t0: number, t1: number) => { for (let t = t0; t <= t1; t += px / 2) { const q = cel(cx + Math.cos(a) * (R + o2 * t / px), cy + Math.sin(a) * (R + o2 * t / px)); if (q >= 0 && F![q]) return true; } return false; };
+    const sikon = (a: number) => sav(a, o, 0, 0.12) && !sav(a, -o, 0.06, 0.2);
+    const lep = 0.05 / k.R, maxRes = 2.5, ivMax = Math.PI;
+    const tovabb = (a0: number, s: number) => {
+      let utolso = a0;
+      for (let a = a0 + s * lep; Math.abs(a - a0) < ivMax; a += s * lep) {
+        if (szobaban(a)) break;
+        // (a rés utáni falnak legalább 0,15 m-en a síkon kell futnia – a kör egy keresztezett falat csak átszel)
+        if (sikon(a) && (Math.abs(a - utolso) <= 1.5 * lep || [1, 2, 3].every((q) => sikon(a + s * q * lep)))) utolso = a;
+        else if (Math.abs(a - utolso) * k.R > maxRes) break;
+      }
+      return utolso;
+    };
+    let t0 = tovabb(sz[0]!, -irany), t1 = tovabb(sz[sz.length - 1]!, irany);
+    if (irany < 0) [t0, t1] = [t1, t0];
+    // azonos ív (közeli kör): összevonás – a kör a hosszabb magé, a szögtartomány az együttesé
+    const mag = Math.abs(sz[sz.length - 1]! - sz[0]!) * k.R;
+    const m = ki.find((e) => Math.hypot(e.cx - cx, e.cy - cy) * px < 0.5 && Math.abs(e.R - R) * px < 0.4);
+    if (m && mag > m.mag) { m.cx = cx; m.cy = cy; m.R = R; m.mag = mag; }
+    if (m) { let a0 = t0, a1 = t1; const kozep = (m.t0 + m.t1) / 2; while ((a0 + a1) / 2 - kozep > Math.PI) { a0 -= 2 * Math.PI; a1 -= 2 * Math.PI; } while ((a0 + a1) / 2 - kozep < -Math.PI) { a0 += 2 * Math.PI; a1 += 2 * Math.PI; } m.t0 = Math.min(m.t0, a0); m.t1 = Math.max(m.t1, a1); }
+    else ki.push({ cx, cy, R, t0, t1, mag });
+  }
+  return ki.map(({ cx, cy, R, t0, t1 }) => { const n = Math.max(2, Math.ceil(((t1 - t0) * R * px) / 0.1)); return Array.from({ length: n + 1 }, (_, i) => { const a = t0 + ((t1 - t0) * i) / n; return [cx + Math.cos(a) * R, cy + Math.sin(a) * R] as [number, number]; }); });
+}
+/**
+ * Íves fal külső síkjának magjai a fűtött terek körvonalából: a helyiség felőli (belső) falsík íve megbízhatóbb, mint
+ * a tömegé (a tömeg körvonala az ablakoknál a falba lóg). Az ív körén kifelé a falsáv (fal / nyílás) vastagságának
+ * mediánja adja a külső sík sugarát; az ív ezen a körön, ugyanabban a szögtartományban.
+ */
+function kulsoIvMagok(r: Raszter, H: Uint8Array): [number, number][][] {
+  const { w, h, px } = r; const ki: [number, number][][] = [];
+  let F = falSavTar.get(r);
+  if (!F) { const sraff = kulsoSraff(r); F = new Uint8Array(w * h); for (let k = 0; k < w * h; k++) if ((r.fal[k] && !sraff[k]) || r.nyilas[k]) F[k] = 1; falSavTar.set(r, F); }
+  const cel = (x: number, y: number) => { const cx = Math.floor(x), cy = Math.floor(y); return cx < 0 || cy < 0 || cx >= w || cy >= h ? -1 : cy * w + cx; };
+  for (const p of nyersHurkok(r, H)) {
+    if (terulet(p) <= 4 / (px * px)) continue;
+    for (const iv of ivekKeres(p, px)) {
+      const k = korIllesztes(iv.map(([x, y]) => [x * px, y * px])); if (!k) continue;
+      const cx = k.cx / px, cy = k.cy / px, R = k.R / px;
+      const sz = iv.map(([x, y]) => Math.atan2(y - cy, x - cx));
+      // csak a homorú oldal (a fal a körön kívül): a fal kifelé
+      const kint = (a: number, t: number) => { const q = cel(cx + Math.cos(a) * (R + t / px), cy + Math.sin(a) * (R + t / px)); return q >= 0 && !!F![q]; };
+      const vastag: number[] = [];
+      for (const a of sz) { let t = 0.02, utolso = -1; for (; t <= 0.9; t += px / 2) { if (kint(a, t)) utolso = t; else if (utolso >= 0 && t - utolso > 0.05) break; else if (utolso < 0 && t > 0.1) break; } if (utolso >= 0.1) vastag.push(utolso); }
+      if (vastag.length < 0.5 * sz.length) continue;
+      vastag.sort((a, b) => a - b); const d = vastag[vastag.length >> 1]! / px;
+      ki.push(iv.map(([x, y]) => { const a = Math.atan2(y - cy, x - cx); return [cx + Math.cos(a) * (R + d), cy + Math.sin(a) * (R + d)] as [number, number]; }));
+    }
+  }
+  return ki;
+}
+/** A zárt körvonal p pontjához legközelebbi pont kerületi paramétere (és távolsága). */
+function keruletiVetulet(q: Poligon, x: number, y: number): { t: number; d: number; L: number } {
+  let L = 0, best = { t: 0, d: Infinity };
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i]!, b = q[(i + 1) % q.length]!, dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, l = Math.sqrt(l2);
+    const u = l2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
+    const d = Math.hypot(a[0] + u * dx - x, a[1] + u * dy - y); if (d < best.d) best = { t: L + u * l, d };
+    L += l;
+  }
+  return { ...best, L };
+}
+function pontKeruleten(q: Poligon, t: number): [number, number] {
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i]!, b = q[(i + 1) % q.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (t <= l || i === q.length - 1) { const u = l > 0 ? Math.min(1, t / l) : 0; return [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]; }
+    t -= l;
+  }
+  return q[0]!;
+}
+/**
+ * Az egyszerűsített körvonalba (q) az ívek (pontsorok, q egységében; px: m / egység): az ív két végpontja közti szakasz
+ * helyére az ív pontjai (1 cm-es ritkítással).
+ */
+export function ivekBeilleszt(q: Poligon, ivek: [number, number][][], px: number): Poligon {
+  for (const iv0 of ivek) {
+    let iv = iv0;
+    const A = keruletiVetulet(q, iv[0]![0], iv[0]![1]), B = keruletiVetulet(q, iv[iv.length - 1]![0], iv[iv.length - 1]![1]);
+    const M = keruletiVetulet(q, iv[iv.length >> 1]![0], iv[iv.length >> 1]![1]);
+    const a = iv[0]!, b = iv[iv.length - 1]!, hb = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let nyil = 0; for (const [x, y] of iv) nyil = Math.max(nyil, Math.abs((b[0] - a[0]) * (a[1] - y) - (a[0] - x) * (b[1] - a[1])) / hb);
+    // az ív végei a körvonalon (0,6 m-en belül), a közepe legfeljebb a húrmagasságnyira (+0,3 m) – különben a körvonal
+    // ott mást követ (levágott kiugrás, más szerkezet)
+    if (A.d > 0.6 / px || B.d > 0.6 / px || M.d > nyil + 0.3 / px) continue;
+    const L = A.L, elore = (t0: number, t1: number) => (t1 - t0 + L) % L;
+    let tA = A.t, tB = B.t;
+    if (elore(tA, M.t) > elore(tA, tB)) { iv = [...iv].reverse(); [tA, tB] = [tB, tA]; }
+    if (elore(tA, tB) > 0.5 * L) continue;
+    // a megtartott rész: B-től előre A-ig a csúcsok; elé az ív (A' … B')
+    const tartott: { t: number; v: [number, number] }[] = []; let t = 0;
+    for (let i = 0; i < q.length; i++) {
+      const v = q[i]!, e = elore(tB, t); if (e > 1e-6 && e < elore(tB, tA) - 1e-6) tartott.push({ t: e, v });
+      const u = q[(i + 1) % q.length]!; t += Math.hypot(u[0] - v[0], u[1] - v[1]);
+    }
+    tartott.sort((x, y) => x.t - y.t);
+    // ritkítás: 1 cm-es eltérésig
+    const tol = 0.01 / px, ritka: [number, number][] = [];
+    const dp = (pts: [number, number][]) => {
+      const a0 = pts[0]!, b0 = pts[pts.length - 1]!; if (pts.length < 3) { ritka.push(a0); return; }
+      const h0 = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) || 1e-9; let leg = -1, li = 0;
+      for (let k = 1; k < pts.length - 1; k++) { const [x, y] = pts[k]!; const d0 = Math.abs((b0[0] - a0[0]) * (a0[1] - y) - (a0[0] - x) * (b0[1] - a0[1])) / h0; if (d0 > leg) { leg = d0; li = k; } }
+      if (leg > tol) { dp(pts.slice(0, li + 1)); dp(pts.slice(li)); } else ritka.push(a0);
+    };
+    const Ap = pontKeruleten(q, tA), Bp = pontKeruleten(q, tB);
+    dp([Ap, ...iv.slice(1, -1), Bp]);
+    q = [...ritka, Bp, ...tartott.map((e) => e.v)];
+  }
+  return q;
+}
+/**
+ * A körvonal ívláncai (ivekBeilleszt után): egymást követő rövid (≤ 1,5 m) élek, egyirányú 1–30°-os törésekkel, együtt
+ * ≥ 1,5 m – a pontsoruk (a lánc két végpontjával). px: m / egység.
+ */
+export function ivLancok(p: Poligon, px: number): [number, number][][] {
+  const n = p.length; if (n < 5) return [];
+  const L = (i: number) => { const a = p[i % n]!, b = p[(i + 1) % n]!; return Math.hypot(b[0] - a[0], b[1] - a[1]) * px; };
+  const tor = (i: number) => { const a = p[(i - 1 + n) % n]!, b = p[i % n]!, c = p[(i + 1) % n]!; return Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])) * 180 / Math.PI; };
+  // a csúcs „ívbeli”, ha a két szomszédos éle rövid és a törése 1–30°
+  const ivb = Array.from({ length: n }, (_, i) => { const t = Math.abs(tor(i)); return L((i - 1 + n) % n) <= 1.5 && L(i) <= 1.5 && t >= 1 && t <= 30; });
+  const s0 = ivb.findIndex((v) => !v); if (s0 < 0) return [];
+  const ki: [number, number][][] = [];
+  for (let k = 0; k < n; ) {
+    const i = (s0 + k) % n; if (!ivb[i]) { k++; continue; }
+    let k2 = k; const el = Math.sign(tor(i));
+    while (k2 < n && ivb[(s0 + k2) % n] && Math.sign(tor((s0 + k2) % n)) === el) k2++;
+    // a lánc: az első ívbeli csúcs előtti csúcstól az utolsó utániig
+    const pts = Array.from({ length: k2 - k + 2 }, (_, q) => p[(s0 + k - 1 + q + n) % n]!);
+    let H = 0; for (let q = 0; q + 1 < pts.length; q++) H += Math.hypot(pts[q + 1]![0] - pts[q]![0], pts[q + 1]![1] - pts[q]![1]) * px;
+    if (k2 - k >= 3 && H >= 1.5) ki.push(pts.map((v) => [v[0], v[1]] as [number, number]));
+    k = Math.max(k2, k + 1);
+  }
+  return ki;
 }
