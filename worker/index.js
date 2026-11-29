@@ -133,11 +133,13 @@ async function tavhoFrissit(f, gyorsitotar) {
  */
 const AI_MODELL = 'claude-sonnet-5-5';
 const AI_PROMPT = `Magyar építészeti alaprajz (PDF-ből) képét kapod, rajta egy program által felismert eredménnyel:
-- narancs szaggatott vonal: a hőburok (a fűtött tér határa, a külső falak külső síkján kellene futnia),
+- narancs vonal: a hőburok (a fűtött tér határa) – a képen a külső falak BELSŐ síkján fut (a helyiségek felőli oldalon), ez
+  a helyes; a zöld szaggatott a mért falsík a falvastagsággal. NE javasold a külső síkra tolását,
+- a "fűtetlen, lakótéren belüli" helyiség (kamra, gardrób, tároló a lakáson belül) szándékosan a hőburkon belül van – ez nem hiba,
 - színes kitöltés: a felismert helyiségek, feliratuk mellett a rajzi terület ("rajzon" = a felismert terület, ha eltér),
 - piros "nincs fal" címke: a hőburok ott nem falon fut.
 A kontextus JSON-ban a program saját jelzései és a helyiséglista.
-Feladat: nézd meg, hol hibás a felismerés (a hőburok kifolyik-e a falakon túl, kimarad-e fűtött rész, helyiség rosszul
+Feladat: nézd meg, hol hibás a felismerés (a hőburok kifolyik-e a falak belső síkján túl, átvág-e falon, kimarad-e fűtött rész, helyiség rosszul
 körülhatárolt-e, hiányzik-e fal vagy nyílás, rossz-e egy helyiség besorolása – pl. terasz, garázs, tároló fűtöttként).
 A "hely" a hiba helye a képen, pixelben, a lehető legszűkebben: a hőburok-hibánál a hibás burokszakasz és a helyes fal
 környéke együtt, hiányzó falnál maga a fal. Ha a hiba egy helyiség besorolása, add meg a "helyiseg" (pontosan a kontextus

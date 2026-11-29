@@ -598,7 +598,7 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
         const b = burokIgazit(al.r!, burok, doboz, h.tipus === 'burok_kifolyik' ? 'be' : 'ki', aLap?.lap);
         // (csak ha tényleg változtat – eddig a változatlan burkot is „alkalmazva”-ként jelezte; CSH Otthon tetőtér)
         const valtozik = (u: typeof burok) => !u || u.length !== burok.length || u.some((q, i) => { const r = burok[i]!; return q.length !== r.length || q.some(([x, y], j) => Math.hypot(x - r[j]![0], y - r[j]![1]) * al.r!.mPerPt > 0.02); });
-        if (b && valtozik(b)) return { tipus: 'burok', burok: b, szoveg: 'a hőburok a jelölt helyen a fal külső síkjára' };
+        if (b && valtozik(b)) return { tipus: 'burok', burok: b, szoveg: 'a hőburok a jelölt helyen a falhoz igazítva (a fal belső síkja a helyiség felől)' };
       }
       if (h.tipus === 'fal_hianyzik') {
         const sav = aLap ? falKeres(aLap.lap, al.r!, doboz) : null;

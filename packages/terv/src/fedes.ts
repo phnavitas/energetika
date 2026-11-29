@@ -5,6 +5,7 @@
  * eltolást a falak legjobb átfedése adja.
  */
 import type { Raszter } from './raszter';
+import { alaprajzEltolasTengely } from './illesztes';
 
 const lapX = (r: Raszter, cx: number) => r.x0 + ((cx + 0.5) * r.px) / r.mPerPt;
 const lapY = (r: Raszter, cy: number) => r.y0 + ((cy + 0.5) * r.px) / r.mPerPt;
@@ -26,6 +27,9 @@ function falRacs(r: Raszter, lepesPt: number): Set<number> {
  */
 export function eltolas(a: Raszter, b: Raszter, maxM = 6): { dx: number; dy: number; fedes: number } | null {
   if (Math.abs(a.mPerPt - b.mPerPt) / a.mPerPt > 0.02) return null;
+  // Elsőként a tengelyjelek (a tervező saját jelei – 2026-11-29, Balázs: „a földszint illesztése nem sikerült”; 40 lakásos:
+  // a pinceszint lapja 3,71 m-rel eltolva, a falfedés ezt nem találta), ≥ 4 egyező jellel, két független irányból.
+  if (a.tengely?.length && b.tengely?.length) { const e = alaprajzEltolasTengely(a.tengely, b.tengely); if (e && e.db >= 4) return { dx: e.dx / b.mPerPt, dy: e.dy / b.mPerPt, fedes: 1 }; }
   const lepes = 0.5 / a.mPerPt; // 0,5 m
   const A = falRacs(a, lepes), B = falRacs(b, lepes);
   if (!A.size || !B.size) return null;

@@ -546,3 +546,28 @@ export function szintKozos(A: Iterable<number>, B: Iterable<number>, min = 0.1):
   for (const v of new Set([...A].map((x) => Math.round(x * 100)))) if (Math.abs(v) >= min * 100 && b.has(v)) n++;
   return n;
 }
+
+/**
+ * KÉT ALAPRAJZ EGYMÁSHOZ (2026-11-29, Balázs: „a földszint illesztése nem sikerült”): a tengelyjelek szerint. A két lap
+ * azonos családú, azonos irányú tengelyjel-csoportjai tükrözés nélkül (s = +1) adják a tengely normálisa menti eltolást;
+ * két független irányból a teljes eltolás (m, B = A + d). Null, ha nincs két, egymásra merőleges, ≥ 2 közös jelű irány.
+ */
+export function alaprajzEltolasTengely(A: Tengelyjel[], B: Tengelyjel[]): { dx: number; dy: number; db: number } | null {
+  const GA = tengelyCsoportok(A), GB = tengelyCsoportok(B);
+  const egy: { nx: number; ny: number; o: number; w: number }[] = [];
+  for (const ga of GA) for (const gb of GB) {
+    const a0 = ga[0]!, b0 = gb[0]!; if (a0.csalad !== b0.csalad || a0.szog === null || b0.szog === null) continue;
+    if (Math.min(Math.abs(a0.szog - b0.szog), 180 - Math.abs(a0.szog - b0.szog)) > 2) continue;
+    const e = tengelyIllesztes(ga, gb); if (!e || e.s !== 1 || e.db < 2) continue;
+    const r = (a0.szog * Math.PI) / 180; egy.push({ nx: Math.sin(r), ny: -Math.cos(r), o: e.o, w: e.db });
+  }
+  if (egy.length < 2) return null;
+  // súlyozott legkisebb négyzetek: Σ w (n·d − o)² → (NᵀWN) d = NᵀW o
+  let a = 0, b = 0, c = 0, p = 0, q = 0, db = 0;
+  for (const { nx, ny, o, w } of egy) { a += w * nx * nx; b += w * nx * ny; c += w * ny * ny; p += w * nx * o; q += w * ny * o; db += w; }
+  const det = a * c - b * b; if (Math.abs(det) < 0.25 * db * db / Math.max(1, egy.length)) return null; // (nincs két független irány)
+  const dx = (c * p - b * q) / det, dy = (a * q - b * p) / det;
+  // (az egyes irányok egymásnak ellentmondó eltolása: nem bizonyító)
+  if (egy.some(({ nx, ny, o }) => Math.abs(nx * dx + ny * dy - o) > 0.15)) return null;
+  return { dx, dy, db };
+}

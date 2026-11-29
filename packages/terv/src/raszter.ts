@@ -3,6 +3,7 @@
  * helyiségtartományok a pecsétekből indított versengő elárasztással, és helyiségenként a határoló falszakaszok
  * irány és szomszéd szerint (külső tér / másik helyiség). A falak belső (nettó) síkján mér.
  */
+import { tengelyjelek, type Tengelyjel } from './illesztes';
 import type { Lap, Utvonal } from './kinyeres';
 import { tintaFal, type TintaKep } from './tinta';
 import { falVektor } from './falvektor';
@@ -68,6 +69,8 @@ export interface FalSzakasz {
 
 export interface Raszter {
   w: number; h: number; px: number;
+  /** A lap tengelyjelei (m) – a szintek egymásra illesztéséhez (fedes.eltolas). */
+  tengely?: Tengelyjel[];
   /** A rács bal felső sarka lapkoordinátában (pt) és a pt→m szorzó. */
   x0: number; y0: number; mPerPt: number;
   fal: Uint8Array;
@@ -1418,8 +1421,9 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
   // zónás helyiség: a falszakaszok a zóna körvonalának éleiből (a pixelirányok helyett) – a ferde fal a saját irányával,
   // valós hosszával; a túloldal az élről kifelé, a falon át haladva az első nem saját helyiség vagy a külső tér
   const zonaSz = b.zonaPoli?.some(Boolean) ? b.zonaPoli.map((pl, k) => (pl ? zonaSzakaszok(pl, k + 2, helyCimke, gat, fal, nyilas, w, h, px, mPerPt, tr, maxLep * px) : undefined)) : undefined;
+  let tengely: Tengelyjel[] = []; try { tengely = tengelyjelek(lap, mPerPt); } catch { /* */ }
   return {
-    w, h, px, x0, y0, mPerPt, fal, cimke: helyCimke, stilus, stilusInfo, anyagStilus, anyagInfo, ...(falVonal ? { falVonal } : {}), ...(zonaRes ? { zonaRes } : {}), ...(retegesFal ? { reteges: true } : {}),
+    w, h, px, x0, y0, mPerPt, fal, cimke: helyCimke, ...(tengely.length ? { tengely } : {}), stilus, stilusInfo, anyagStilus, anyagInfo, ...(falVonal ? { falVonal } : {}), ...(zonaRes ? { zonaRes } : {}), ...(retegesFal ? { reteges: true } : {}),
     nyilas, uvegfalak, ...(garazsKapuk.length ? { garazsKapuk } : {}),
     helyisegek: helyisegek.map((H, k) => ({
       A: H.A, szivarog: szivarog[k]!,
