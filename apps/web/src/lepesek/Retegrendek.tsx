@@ -174,6 +174,8 @@ function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r
                 <tr style={rHiba ? 'box-shadow:inset 3px 0 0 var(--hiba)' : kijelolt === x.id ? 'background:var(--kijelolt)' : ''} onFocusIn={() => jelol(x.id)} {...huzasProps(`reteg-${r.id}`, x.id, retegAthelyez)}>
                   <td style="white-space:nowrap"><Fogantyu cimke={`${i + 1}. réteg`} fel={() => i > 0 && retegAthelyez(x.id, r.retegek[i - 1]!.id)} le={() => i < r.retegek.length - 1 && retegAthelyez(x.id, r.retegek[i + 1]!.id)} /> {i + 1}</td>
                   <td style="min-width:300px;width:40%">
+                    {/* (egy sorban: anyag, mellette a jelzések és a „borda” – a bordák kibontva alatta) */}
+                    <div class="sorban">
                     <select aria-label={`${i + 1}. réteg anyaga`} title={a?.nev ?? x.nev ?? ''} style="width:100%;max-width:none" value={x.anyagId ?? (x.R !== undefined ? '_r' : x.legreteg ? '_leg' : '_sajat')} onChange={(e) => {
                       const v = (e.target as HTMLSelectElement).value;
                       m((q) => {
@@ -193,8 +195,10 @@ function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r
                         <option value="_leg">Zárt légréteg (4.2. táblázat)</option>
                       </optgroup>
                     </select>
-                    {sajat && x.nev !== undefined && <div style="margin-top:4px"><Szoveg ertek={x.nev} valt={(v) => m((q) => { q.retegek[i]!.nev = v; })} /></div>}
-                    {a && !a.ellenorzott && <small class="halkabb ellenorizendo" title={a.forras}>ellenőrizendő érték</small>}
+                    {sajat && x.nev !== undefined && <Szoveg ertek={x.nev} valt={(v) => m((q) => { q.retegek[i]!.nev = v; })} />}
+                    {a && !a.ellenorzott && <span class="jel figy" title={`Ellenőrizendő érték – ${a.forras ?? ''}`}>!</span>}
+                    {!x.legreteg && !x.borda && x.dCm >= 3 && (!a || a.kategoria === 'Hőszigetelés' || a.kategoria === 'Egyéb') && <button class="link-gomb borda-gomb" title="Bordák a rétegben: szarufa, fogópár, fagerenda, fedélszék, vázszerkezet a hőszigetelésben – hőhíd a rétegben" onClick={() => m((q) => { q.retegek[i]!.borda = { anyagId: 'puhafa', szelCm: 10, tavCm: 90 }; })}>+ borda</button>}
+                    </div>
                     {rHiba && <small style="display:block;color:var(--hiba)">{rHiba}</small>}
                     {!x.legreteg && (x.borda ? (() => {
                       const b = x.borda;
@@ -220,7 +224,7 @@ function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r
                           <small class="halkabb">Bordaarány {sz(arany * 100, 1)} %{(b.magCm ?? x.dCm) < x.dCm ? ` · a borda a réteg ${sz(((b.magCm ?? x.dCm) / x.dCm) * 100, 0)} %-án` : ' · teljes vastagságban'} – inhomogén réteg (1. függ. 4.1.4, felső és alsó határ átlaga)</small>
                         </div>
                       );
-                    })() : (x.dCm >= 3 && (!a || a.kategoria === 'Hőszigetelés' || a.kategoria === 'Egyéb')) && <button class="link-gomb" style="display:block;margin-top:4px;font-size:12px" title="Szarufa, fogópár, fagerenda, fedélszék, vázszerkezet a hőszigetelésben – hőhíd a rétegben" onClick={() => m((q) => { q.retegek[i]!.borda = { anyagId: 'puhafa', szelCm: 10, tavCm: 90 }; })}>+ bordák a rétegben (szarufa, fogópár, gerenda)</button>)}
+                    })() : null)}
                   </td>
                   <td style="width:130px"><Szam cimke="Vastagság" ertek={x.dCm} egyseg="cm" valt={(v) => m((q) => { q.retegek[i]!.dCm = v; })} /></td>
                   <td style="width:120px" class="szam">

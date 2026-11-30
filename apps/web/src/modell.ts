@@ -123,6 +123,9 @@ export interface Felulet {
   arnyekolas?: number;
   /** Nyílászáró: külső árnyékvetők szöge (2. függ. 1.3. pont, 6.25): horizont, vízszintes (erkély, előtető), függőleges. */
   arnyekvetok?: arnyekolas.Arnyekvetok;
+  /** Nyílászáró: az elhelyezés saját társított árnyékolója (pl. csak a benapozott ablakokon redőny) – null: nincs;
+   *  hiányzik: a nyílászáró-típusé (nyilasArnyekolo). */
+  arnyekolo?: { kod: string; dR: number; garnyH: number } | null;
   chi?: number;
   /** Vegyes hőhíd-módban: e felület csatlakozási hőhídjait a Ψ·l tagok veszik figyelembe, a χ nem számít. */
   chiPsi?: boolean;
@@ -550,6 +553,16 @@ export function nyilasNapTeljesitmenyJan(p: Projekt, f: Felulet): number {
   return (Au * epuletfizika.F_UVEGEZES_BEESESI * n.gn * (nyilasArnyek(f)?.F[0] ?? 1) * klima.sugarzasiHozam(f.tajolas ?? null, f.hajlasszog ?? 90, 0) * 1000) / klima.HONAP_ORAK[0]!;
 }
 
+/** A nyílászáró-elhelyezés tényleges társított árnyékolója: a saját, ennek híján a típusé. */
+export function nyilasArnyekolo(p: Projekt, f: Felulet): { kod: string; dR: number; garnyH: number } | undefined {
+  if (f.arnyekolo !== undefined) return f.arnyekolo ?? undefined;
+  return p.nyilaszarok.find((x) => x.id === f.nyilaszaroId)?.arnyekolo;
+}
+
+/** Benapozott elhelyezés (a redőny-kiosztáshoz): D, DK, DNy, K, Ny tájolás, vagy 45°-nál laposabb (tetősík) nyílászáró. */
+export const BENAPOZOTT_TAJOLAS = new Set(['D', 'DK', 'DNy', 'K', 'Ny']);
+export function benapozottE(f: Felulet): boolean { return (f.hajlasszog ?? 90) <= 45 || BENAPOZOTT_TAJOLAS.has(f.tajolas ?? ''); }
+
 export function atalakit(p: Projekt): Atalakitas {
   const hibak: string[] = [];
   const g = geometria(p);
@@ -564,10 +577,13 @@ export function atalakit(p: Projekt): Atalakitas {
         if (!n) { hibak.push(`„${f.nev}”: nincs nyílászáró-típus kiválasztva.`); continue; }
         const d = nyilaszaroAdatok(n);
         const db = f.darab ?? 1;
+        // (az elhelyezés saját árnyékolója felülírja a típusét – fűtési U 4.18 és nyári árnyékolás)
+        const ar = nyilasArnyekolo(p, f);
+        const UFutes = f.arnyekolo !== undefined ? (ar ? nyilaszaroArnyekoloval(d.U, ar.dR) : d.U) : d.UFutes;
         elemek.push({
-          tipus: 'nyilaszaro', nev: f.nev, szerkezet: n.nev, darab: db, A: d.A * db, U: d.U, UFutes: d.UFutes, hatar: hatar(f.hatar),
+          tipus: 'nyilaszaro', nev: f.nev, szerkezet: n.nev, darab: db, A: d.A * db, U: d.U, UFutes, hatar: hatar(f.hatar),
           tajolas: f.tajolas ?? null, hajlasszog: f.hajlasszog ?? 90, Au: d.Au * db, gn: n.gn,
-          garnyH: n.arnyekolo?.garnyH, kovetelmenyKod: n.kovetelmenyKod,
+          garnyH: ar?.garnyH, kovetelmenyKod: n.kovetelmenyKod,
           ...(() => { const a = nyilasArnyek(f); return a ? { Farny: a.F, FarnyH: a.FH } : {}; })(),
         });
       } else if (f.fajta === 'padlo') {

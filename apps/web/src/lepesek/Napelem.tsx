@@ -54,7 +54,7 @@ export function NapelemSzakasz({ p, modosit, eredmeny }: { p: Projekt; modosit: 
         <div class="racs">
           <Mezo cim="Földrajzi szélesség"><Szam ertek={k?.lat} egyseg="°" valt={(v) => modosit((q) => { q.meta.koordinata = { lat: v, lon: q.meta.koordinata?.lon ?? 19, forras: 'kézi megadás' }; })} /></Mezo>
           <Mezo cim="Földrajzi hosszúság"><Szam ertek={k?.lon} egyseg="°" valt={(v) => modosit((q) => { q.meta.koordinata = { lat: q.meta.koordinata?.lat ?? 47, lon: v, forras: 'kézi megadás' }; })} /></Mezo>
-          <div style="display:flex;align-items:flex-end"><button class="gomb" onClick={geokod} disabled={!cim && !p.meta.telepules}>Koordináta a címből</button></div>
+          <Mezo cim=" "><button class="gomb" onClick={geokod} disabled={!cim && !p.meta.telepules}>Koordináta a címből</button></Mezo>
         </div>
         <p class="halkabb" style="margin-top:6px">{geoAllapot ?? (k?.forras ? `Forrás: ${k.forras}` : 'A PVGIS-hez kell; a címből vagy kézzel adható meg.')}</p>
       </div>

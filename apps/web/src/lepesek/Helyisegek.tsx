@@ -33,8 +33,8 @@ export function HelyisegekLepes({ p, modosit }: { p: Projekt; modosit: Modosit }
                 const csoportos = p.helyisegek.some((h) => h.szint || h.egyseg);
                 const sor = (h: Projekt['helyisegek'][number], i: number) => (
                 <tr>
-                  <td style="min-width:200px"><Szoveg ertek={h.nev} hely="pl. Nappali" valt={(v) => modosit((q) => { const x = q.helyisegek[i]!; const regi = kategoriaJavaslat(x.nev); x.nev = v; const uj = kategoriaJavaslat(v); if (uj && (!x.nev || regi === x.kategoria || !regi)) x.kategoria = uj; })} /></td>
-                  <td style="min-width:200px"><Valaszto cimke="Besorolás" ertek={h.kategoria} valt={(v) => modosit((q) => { q.helyisegek[i]!.kategoria = v; })} opciok={KATEGORIAK} /></td>
+                  <td style="min-width:180px;width:30%"><Szoveg ertek={h.nev} hely="pl. Nappali" valt={(v) => modosit((q) => { const x = q.helyisegek[i]!; const regi = kategoriaJavaslat(x.nev); x.nev = v; const uj = kategoriaJavaslat(v); if (uj && (!x.nev || regi === x.kategoria || !regi)) x.kategoria = uj; })} /></td>
+                  <td class="t-valaszto t-szeles"><Valaszto cimke="Besorolás" ertek={h.kategoria} valt={(v) => modosit((q) => { q.helyisegek[i]!.kategoria = v; })} opciok={KATEGORIAK} /></td>
                   <td style="width:130px"><Szam cimke="Alapterület" ertek={h.A} egyseg="m²" valt={(v) => modosit((q) => { q.helyisegek[i]!.A = v; })} /></td>
                   <td style="width:120px"><Szam cimke="Belmagasság" ertek={h.h} egyseg="m" valt={(v) => modosit((q) => { q.helyisegek[i]!.h = v; })} /></td>
                   <td class="szam">{sz(h.A * h.h, 1)} m³</td>

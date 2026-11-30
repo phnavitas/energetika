@@ -3,7 +3,7 @@
  * javasolt hosszak, és a számítás (Ψ: Rsi = 0,13; felületi hőmérséklet: Rsi = 0,25 m²K/W, MSZ EN ISO 13788).
  */
 import type { Projekt, HohidUI, Retegrend } from '../modell';
-import { retegrendSzamitas, ujId, padloKerulet } from '../modell';
+import { retegrendSzamitas, ujId, padloKerulet, nyilasArnyekolo } from '../modell';
 import { megold, type Megoldas, type Geometria, type Peremfeltetel } from './szamito';
 import SzamitoWorker from './szamito.worker?worker&inline';
 import { HOHID_SABLONOK, sablon, alapParameterek, type HohidSablon, type Csomopont } from './katalogus';
@@ -117,7 +117,7 @@ export function javasoltHossz(p: Projekt, s: HohidSablon): { hossz: number; leir
     for (const f of p.feluletek) {
       if (f.fajta !== 'nyilaszaro' || f.hatar !== 'kulso') continue;
       const n = p.nyilaszarok.find((x) => x.id === f.nyilaszaroId); if (!n) continue;
-      if (s.kod === 'redonytok' && !/redony|redőny/i.test(n.arnyekolo?.kod ?? '')) continue;
+      if (s.kod === 'redonytok' && !/redony|redőny/i.test(nyilasArnyekolo(p, f)?.kod ?? '')) continue;
       L += n.szelesseg * (f.darab ?? 1);
     }
     return L > 0 ? { hossz: round(L, 2), leiras: s.kod === 'redonytok' ? 'a redőnyös nyílászárók szélességének összege' : 'a külső nyílászárók szélességének összege' } : null;
@@ -148,7 +148,7 @@ export function ajanlott(p: Projekt): Set<string> {
   if (p.feluletek.some((f) => f.fajta === 'padlo')) { a.add('labazat_lemez'); a.add('labazat_savalap'); }
   if (p.retegrendek.some((r) => r.szerep === 'teto')) a.add('lapos_teto_attika');
   if (p.feluletek.some((f) => f.fajta === 'nyilaszaro')) a.add('ablak_szemoldok');
-  if (p.nyilaszarok.some((n) => /redony|redőny/i.test(n.arnyekolo?.kod ?? ''))) a.add('redonytok');
+  if (p.feluletek.some((f) => f.fajta === 'nyilaszaro' && /redony|redőny/i.test(nyilasArnyekolo(p, f)?.kod ?? ''))) a.add('redonytok');
   return a;
 }
 

@@ -6,7 +6,7 @@ import { nyilaszaroKonyvtarba } from '../tarolo';
 import { Mezo, Szam, Szoveg, Valaszto, sz, kov, OsszesTorles } from '../ui';
 import {
   ujId, fuggonyfalTipus, uvegteglaTipus, nyilaszaroAdatok, nyilaszaroGeometria, psiTablabol, sablonbolNyilaszaro, kovetelmenyNev,
-  type Projekt, type NyilaszaroTipus, type NyilaszaroKomponens, type NyilaszaroCsoport, nyilaszaroHibak } from '../modell';
+  nyilasArnyekolo, benapozottE, type Felulet, type Projekt, type NyilaszaroTipus, type NyilaszaroKomponens, type NyilaszaroCsoport, nyilaszaroHibak } from '../modell';
 
 type Modosit = (fn: (p: Projekt) => void) => void;
 
@@ -21,6 +21,10 @@ const TIPUSOK = [
 ] as const;
 
 const REDONY_DR: Record<string, number> = { redony: epuletfizika.ARNYEKOLO_TOBBLET_ELLENALLAS[1].dR[0] };
+/** A társított árnyékoló adatai a katalógus kódjából (ΔR a 4.4. táblázatból, a nyári tényező kívül / belül). */
+export function arnyekoloAdat(kod: string): { kod: string; dR: number; garnyH: number } | undefined {
+  const a = ARNYEKOLOK.find((x) => x.kod === kod); return a ? { kod, dR: REDONY_DR[kod] ?? 0, garnyH: a.kivul ?? a.belul ?? 1 } : undefined;
+}
 const TAVTARTO = [{ ertek: 'fem', nev: 'Fém (alumínium) távtartó' }, { ertek: 'fejlett', nev: 'Fejlett (műanyag, „meleg peremű”) távtartó' }, { ertek: 'nincs', nev: 'Nincs (egyrétegű üveg)' }] as const;
 const LEC_PSI = [
   { psi: 0.07, nev: 'Low-e kétrétegű, fém léc, > 2 mm' }, { psi: 0.04, nev: 'Low-e kétrétegű, fém léc, > 4 mm / műanyag > 2 mm' },
@@ -164,22 +168,43 @@ const ABLAK_KODOK = new Set(['ablak_fa_pvc', 'ablak_fem', 'tetosik_ablak', 'fugg
 /** Üvegezett (ablak, erkélyajtó, tetősík ablak) típus-e – az árnyékoló ezekre értelmes. */
 export const ablakTipusE = (n: NyilaszaroTipus) => ABLAK_KODOK.has(n.kovetelmenyKod ?? '') && (n.gn ?? 0) > 0;
 
-/** Társított árnyékoló beállítása minden árnyékoló nélküli ablaktípusra (a hűtési igényhez és a nyári hővédelemhez). */
+/** Társított árnyékoló: figyelmeztetés, ha beépített ablakon nincs, és a kiosztás (Nyílászárók, Gépészet lépés). */
 export function ArnyekoloMind({ p, modosit }: { p: Projekt; modosit: Modosit }) {
-  const [kod, setKod] = useState('redony');
-  const hasznalt = new Set(p.feluletek.map((f) => f.nyilaszaroId).filter(Boolean));
-  const nelkul = p.nyilaszarok.filter((n) => ablakTipusE(n) && !n.arnyekolo && hasznalt.has(n.id));
+  const nelkul = p.feluletek.filter((f) => f.fajta === 'nyilaszaro' && f.hatar === 'kulso' && (() => { const t = p.nyilaszarok.find((x) => x.id === f.nyilaszaroId); return !!t && ablakTipusE(t); })() && !nyilasArnyekolo(p, f));
   if (!nelkul.length) return null;
   return (
-    <div class="figyelmeztetes" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-      <span style="flex:1;min-width:260px">{nelkul.length} beépített ablaktípusnak nincs társított árnyékolója – nyáron a teljes napsugárzással számol (hűtési igény, nyári hővédelem). Ha a terv szerint van:</span>
-      <select value={kod} aria-label="Árnyékoló" onChange={(e) => setKod((e.target as HTMLSelectElement).value)}>
-        {ARNYEKOLOK.map((a) => <option value={a.kod}>{a.megnevezes} ({a.kivul !== null ? `kívül ${a.kivul}` : `belül ${a.belul}`})</option>)}
+    <div class="figyelmeztetes">
+      <div>{nelkul.length} beépített ablaknak nincs társított árnyékolója – nyáron a teljes napsugárzással számol (hűtési igény, nyári hővédelem). Ha a terv szerint van:</div>
+      <ArnyekoloKioszto p={p} modosit={modosit} />
+    </div>
+  );
+}
+
+/**
+ * Árnyékoló (redőny) kiosztása a beépített ablakokra – mindre, a kis (1 m² alatti) ablakok kivételével, vagy csak a
+ * benapozottakra (D, DK, DNy, K, Ny tájolás, ill. tetősík ablak) (Balázs, 2026-11-30: „a redőny hozzáadást nehéz
+ * megtalálni”). Az elhelyezés saját árnyékolója lesz (a kimaradók „nincs”), a típusét felülírja.
+ */
+export function ArnyekoloKioszto({ p, modosit }: { p: Projekt; modosit: Modosit }) {
+  const [kod, setKod] = useState('redony');
+  const ablakok = p.feluletek.filter((f) => f.fajta === 'nyilaszaro' && f.hatar === 'kulso' && (() => { const n = p.nyilaszarok.find((x) => x.id === f.nyilaszaroId); return !!n && ablakTipusE(n); })());
+  if (!ablakok.length) return null;
+  const terulet = (f: Felulet) => { const n = p.nyilaszarok.find((x) => x.id === f.nyilaszaroId)!; return n.szelesseg * n.magassag; };
+  const kioszt = (kell: (f: Felulet) => boolean) => modosit((q) => {
+    const a = arnyekoloAdat(kod); const ids = new Set(ablakok.map((f) => f.id));
+    for (const f of q.feluletek) if (ids.has(f.id)) f.arnyekolo = kell(f) ? a ?? null : null;
+  });
+  const vanRajta = ablakok.filter((f) => !!nyilasArnyekolo(p, f)).length;
+  return (
+    <div class="gombsor arny-kioszto">
+      <span class="halkabb">Árnyékoló ({vanRajta} / {ablakok.length} ablakon):</span>
+      <select aria-label="Árnyékoló" value={kod} onChange={(e) => setKod((e.target as HTMLSelectElement).value)}>
+        {ARNYEKOLOK.map((a) => <option value={a.kod}>{a.megnevezes}</option>)}
       </select>
-      <button class="gomb" onClick={() => modosit((q) => {
-        const a = ARNYEKOLOK.find((x) => x.kod === kod)!;
-        for (const n of q.nyilaszarok) if (ablakTipusE(n) && !n.arnyekolo) n.arnyekolo = { kod, dR: REDONY_DR[kod] ?? 0, garnyH: a.kivul ?? a.belul ?? 1 };
-      })}>Beállítás mind a {nelkul.length} típusra</button>
+      <button class="gomb" onClick={() => kioszt(() => true)}>Minden ablakra</button>
+      <button class="gomb" title="Az 1 m²-nél kisebb ablakok kimaradnak" onClick={() => kioszt((f) => terulet(f) >= 1)}>A kis ablakok kivételével</button>
+      <button class="gomb" title="D, DK, DNy, K, Ny tájolású, ill. tetősík (45°-nál laposabb) ablakok" onClick={() => kioszt(benapozottE)}>Csak a benapozottakra</button>
+      {ablakok.some((f) => f.arnyekolo !== undefined) && <button class="link-gomb" title="Az elhelyezések saját árnyékolója törlődik, a nyílászáró-típusé érvényes" onClick={() => modosit((q) => { for (const f of q.feluletek) delete f.arnyekolo; })}>típus szerint</button>}
     </div>
   );
 }

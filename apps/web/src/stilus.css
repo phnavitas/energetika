@@ -89,12 +89,26 @@ button, input, select { font: inherit; color: inherit; }
 .jel.jo { color: var(--megfelel); } .jel.rossz { color: var(--hiba); } .jel.figy { color: var(--figyel); }
 
 /* ---- Űrlap ---------------------------------------------------------------------------------- */
-.racs { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px 14px; }
+.racs { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 0 14px; }
+.racs > * { margin-bottom: 12px; }
 .racs > * { grid-column: span 2; }
 .racs .szeles { grid-column: 1 / -1; }
 /* rövid tartalmú mezők (szám, egység, irányítószám, házszám) egy oszlopot foglalnak */
 .racs > .mezo.rovid, .racs > .mezo:has(> input.szammezo), .racs > .mezo:has(> .egyseg) { grid-column: span 1; }
+/* (hosszú súgóval két oszlop – ne nyúljon a súgó sok sorba) */
+.racs > .mezo.ket { grid-column: span 2; }
+.racs > .mezo.szeles { grid-column: 1 / -1; }
 .mezo { display: flex; flex-direction: column; gap: 4px; }
+/* A rácsban a mezők három sora (felirat – beviteli mező – súgó) soronként közös sávban fut (subgrid): a különböző hosszú
+   (egy- vagy kétsoros) feliratoknál is pontosan egy vonalban vannak a beviteli mezők (Balázs, 2026-11-30). A nem
+   háromrészes elem a három sávot együtt foglalja, középre igazítva. */
+.racs > * { grid-row: span 3; align-self: end; }
+.racs > .mezo:not(:has(> :nth-child(4))) { display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); row-gap: 4px; align-self: stretch; align-content: start; }
+.racs > .mezo:not(:has(> :nth-child(4))) > span:first-child { align-self: end; }
+.racs > .mezo:not(:has(> :nth-child(4))) > :nth-child(2) { align-self: center; }
+.racs > .mezo:not(:has(> :nth-child(4))) > small { align-self: start; }
+.racs > .mezo:has(> :nth-child(4)) { align-self: start; }
+.mezo-be { display: flex; flex-direction: column; gap: 4px; }
 .mezo > span { font-size: 13px; color: var(--tus-2); }
 .mezo small { font-size: 12px; color: var(--tus-3); }
 input[type="text"], input[type="number"], select {
@@ -104,9 +118,14 @@ input[type="text"], input[type="number"], select {
 input.szammezo { text-align: right; }
 input:hover, select:hover { border-color: var(--tus-3); }
 .egyseg { display: flex; align-items: center; gap: 6px; }
-.egyseg input.szammezo { flex: 1 1 auto; min-width: 52px; max-width: 14ch; }
+.egyseg { min-width: 0; }
+.egyseg input.szammezo { flex: 1 1 0; min-width: 5ch; max-width: 14ch; }
+.mezo > .gomb { justify-self: start; align-self: center; width: auto; }
 .mezo > input.szammezo { max-width: 16ch; }
 .egyseg em { font-style: normal; font-size: 13px; color: var(--tus-3); white-space: nowrap; }
+.egyseg > input[type="text"]:not(.szammezo) { flex: 1 1 auto; min-width: 14ch; }
+.borda-gomb { font-size: 12px; white-space: nowrap; flex: 0 0 auto; }
+.sorban > select { min-width: 0; flex: 1 1 auto; }
 .jelolo { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 
 .gomb {
@@ -127,15 +146,34 @@ input:hover, select:hover { border-color: var(--tus-3); }
 
 /* ---- Táblázat ------------------------------------------------------------------------------- */
 .tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
-.tabla th { text-align: left; font-weight: 550; color: var(--tus-2); font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--vonal); }
-.tabla td { padding: 4px 8px; border-bottom: 1px solid var(--vonal-2); vertical-align: middle; }
+.tabla th { text-align: left; font-weight: 550; color: var(--tus-2); font-size: 13px; padding: 6px 6px; border-bottom: 1px solid var(--vonal); }
+.tabla td { padding: 4px 6px; border-bottom: 1px solid var(--vonal-2); vertical-align: middle; }
 .tabla td.szam, .tabla th.szam { text-align: right; white-space: nowrap; }
 .tabla tfoot td { font-weight: 600; border-bottom: 0; padding-top: 10px; }
 .tabla input, .tabla select { min-height: 32px; padding: 5px 7px; }
 .tabla select { max-width: 20ch; }
 .tabla input.szammezo { max-width: 10ch; }
-.tabla .egyseg input.szammezo { max-width: 10ch; }
+.tabla .egyseg input.szammezo { max-width: 10ch; min-width: 7ch; }
 .tabla-gorgeto { overflow-x: auto; }
+/* Űrlap-táblázat (Balázs, 2026-11-30: „a beviteli mezők pontosan egy vonalban legyenek, minél tömörebben”): egy cellában
+   egy sor – a mellékes adat (számított érték, átvehető érték, mélység) külön oszlopban vagy ugyanabban a sorban. */
+.sorban { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.sorban > .egyseg { flex: 0 0 auto; }
+.tabla td.t-nev { min-width: 130px; }
+.tabla td.t-nev input { min-width: 120px; }
+.tabla td.t-valaszto select { max-width: 24ch; min-width: 16ch; }
+.tabla td.t-hatar select { max-width: 20ch; min-width: 14ch; }
+.tabla select.t-mod { width: auto; flex: 0 0 auto; max-width: 11ch; }
+.tabla td.t-szeles select { max-width: 40ch; min-width: 28ch; }
+.tabla td.t-fal select { max-width: 16ch; min-width: 11ch; }
+.tabla td.t-arny select { max-width: 16ch; min-width: 14ch; }
+.arny-kioszto { gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+.arny-kioszto select { width: auto; max-width: 24ch; }
+.tabla td.becsult select { background: #FEF3C7; border-color: #D97706; }
+.tabla td.t-meret .egyseg input.szammezo { width: 8.5ch; min-width: 0; max-width: 8.5ch; flex: 0 0 auto; }
+.tabla td.t-hatar .egyseg input.szammezo { width: 6ch; min-width: 0; flex: 0 0 auto; }
+.tabla td .link-gomb { white-space: nowrap; }
+.tabla td.t-egysor { white-space: nowrap; max-width: 15ch; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---- Lista panel (rétegrendek, felületek) -------------------------------------------------- */
 .ketoszlop { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; align-items: start; }

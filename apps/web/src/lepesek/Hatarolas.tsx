@@ -2,9 +2,10 @@ import { useState } from 'preact/hooks';
 import { klima } from '@mag/index';
 import { Mezo, Szam, Szoveg, Valaszto, sz, kov, MindJelolo, OsszesTorles } from '../ui';
 import type { EpuletEredmeny } from '@mag/index';
-import { ujId, fuggonyfalTipus, feluletNettoA, geometria, atlagBelmagassag, padloKerulet, padloPsi, chiErvenyes, azonosFeluletek, feluletekOsszevon, falhosszHelyisegekbol, nyilasNapnyereseg, nyilasArnyek, CHI_VALASZTEK, HATAR_NEV, SZEREP_NEV, type Projekt, type HatarKod, type Felulet, atalakit, feluletHibak } from '../modell';
+import { ujId, fuggonyfalTipus, feluletNettoA, geometria, atlagBelmagassag, padloKerulet, padloPsi, chiErvenyes, azonosFeluletek, nyilasArnyekolo, benapozottE, feluletekOsszevon, falhosszHelyisegekbol, nyilasNapnyereseg, nyilasArnyek, CHI_VALASZTEK, HATAR_NEV, SZEREP_NEV, type Projekt, type HatarKod, type Felulet, atalakit, feluletHibak } from '../modell';
 import { Fogantyu, huzasProps } from '../huzas';
 import { ARNYEKOLOK } from '../katalogus';
+import { ablakTipusE, arnyekoloAdat, ArnyekoloKioszto } from './Nyilaszarok';
 
 type Modosit = (fn: (p: Projekt) => void) => void;
 
@@ -79,53 +80,69 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
         {p.hohidMod === 'vegyes' && p.feluletek.some((f) => f.chiPsi) && <div class="figyelmeztetes" style="margin-top:8px">Vegyes hőhíd-módszer (Hőhidak lépés): a „Ψ·l” jelölésű felületeken a χ nem számít, a többin igen.</div>}
         <div class="tabla-gorgeto">
           <table class="tabla">
-            <thead><tr><th aria-label="Sorrend"></th><th>Megnevezés</th><th>Rétegrend</th><th>Határoló tér</th><th>Bruttó felület</th><th class="szam">Nettó</th><th>Hőhidasság</th></tr></thead>
+            {/* (soronként egy vonalban: minden beviteli mező a saját oszlopában – a számított bruttó, a helyiségekből
+                átvehető hossz és a talaj mélysége is külön oszlop / ugyanabban a sorban; Balázs, 2026-11-30) */}
+            <thead><tr><th aria-label="Sorrend"></th><th>Megnevezés</th><th>Rétegrend</th><th>Határoló tér</th><th title="Felület közvetlenül, vagy hossz × magasság">Méret</th>{opak.some((f) => f.meret) && <th class="szam" title="A helyiségeknél megadott külső falhosszak összege ennél a rétegrendnél – kattintásra átveszi">Helyiségekből</th>}<th class="szam">Bruttó</th><th class="szam">Nettó</th><th>Hőhidasság</th></tr></thead>
             <tbody>
               {opak.map((f) => {
                 const r = p.retegrendek.find((x) => x.id === f.retegrendId);
                 const chiOpciok = CHI_VALASZTEK.filter((c) => !r || c.szerep === r.szerep || (r.szerep === 'teto' && c.szerep === 'teto'));
+                const hH = falhosszHelyisegekbol(p, f.retegrendId);
+                const chiNem = !!p.hohidMod && p.hohidMod !== 'chi' && chiErvenyes(p, f) === 0 && (f.chi ?? 0) > 0;
                 return (
                   <tr {...huzasProps('opak', f.id, athelyez)}>
                     <td style="white-space:nowrap"><Fogantyu cimke={f.nev} fel={() => lep(f.id, -1)} le={() => lep(f.id, 1)} /><button class="sor-torol" title="Törlés" aria-label={`${f.nev} törlése`} onClick={() => torol(f.id)}>✕</button></td>
-                    <td style="min-width:130px"><Szoveg ertek={f.nev} valt={(v) => fv(f.id, (x) => { x.nev = v; })} /></td>
-                    <td style="min-width:160px"><Valaszto cimke="Rétegrend" ertek={f.retegrendId} ures="Válassz…" valt={(v) => fv(f.id, (x) => { x.retegrendId = v; })} opciok={retegrendOpciok(false)} /></td>
-                    <td style="min-width:130px">{f.talajFal
-                      ? <div title="Fűtött pince talajjal érintkező fala (4.27–4.28): az egyenértékű U a talaj hatásával, a padló mélysége szerint"><span class="halkabb" style="font-size:12px">Talaj (pincefal), mélység</span><Szam cimke="Mélység a terepszinttől" ertek={f.talajFal.z} egyseg="m" valt={(v) => fv(f.id, (x) => { x.talajFal = { z: Math.max(0.5, v) }; if (x.meret) { x.meret.magassag = Math.max(0.5, v); x.A = Math.round(x.meret.hossz * x.meret.magassag * 100) / 100; } })} /><button class="link-gomb" style="font-size:12px" onClick={() => fv(f.id, (x) => { delete x.talajFal; })}>külső levegő felé</button></div>
-                      : <><Valaszto cimke="Határoló tér" ertek={f.hatar} valt={(v) => fv(f.id, (x) => { x.hatar = v; })} opciok={HATAROK} /><button class="link-gomb" style="font-size:12px" title="Fűtött pince talajjal érintkező fala" onClick={() => fv(f.id, (x) => { x.hatar = 'kulso'; x.talajFal = { z: x.meret?.magassag ?? 3 }; x.chi = 0; })}>talajjal érintkező</button></>}</td>
-                    <td style="min-width:290px">
-                      <div class="meret-mod">
-                        <select aria-label="Felület megadása" value={f.meret ? 'meret' : 'A'} onChange={(e) => fv(f.id, (x) => {
+                    <td class="t-nev"><Szoveg ertek={f.nev} valt={(v) => fv(f.id, (x) => { x.nev = v; })} /></td>
+                    <td class="t-valaszto"><Valaszto cimke="Rétegrend" ertek={f.retegrendId} ures="Válassz…" valt={(v) => fv(f.id, (x) => { x.retegrendId = v; })} opciok={retegrendOpciok(false)} /></td>
+                    <td class="t-hatar">
+                      <div class="sorban">
+                        <select aria-label="Határoló tér" title={f.talajFal ? 'Fűtött pince talajjal érintkező fala (4.27–4.28): az egyenértékű U a talaj hatásával, a padló mélysége szerint' : undefined} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; fv(f.id, (x) => {
+                          if (v === 'talaj') { x.hatar = 'kulso'; x.talajFal = { z: x.meret?.magassag ?? 3 }; x.chi = 0; }
+                          else { delete x.talajFal; x.hatar = v as HatarKod; }
+                        }); }}>
+                          {HATAROK.map((o) => <option value={o.ertek} selected={!f.talajFal && o.ertek === f.hatar}>{o.nev}</option>)}
+                          <option value="talaj" selected={!!f.talajFal}>Talaj (fűtött pince fala)</option>
+                        </select>
+                        {f.talajFal && <span title="Mélység a terepszinttől"><Szam cimke="Mélység a terepszinttől" ertek={f.talajFal.z} egyseg="m" valt={(v) => fv(f.id, (x) => { x.talajFal = { z: Math.max(0.5, v) }; if (x.meret) { x.meret.magassag = Math.max(0.5, v); x.A = Math.round(x.meret.hossz * x.meret.magassag * 100) / 100; } })} /></span>}
+                      </div>
+                    </td>
+                    <td class="t-meret">
+                      <div class="sorban">
+                        <select class="t-mod" aria-label="Felület megadása" title="Felület közvetlenül, vagy határoló hossz × magasság" value={f.meret ? 'meret' : 'A'} onChange={(e) => fv(f.id, (x) => {
                           if ((e.target as HTMLSelectElement).value === 'meret') { const h = falhosszHelyisegekbol(p, x.retegrendId) || Math.round(((x.A ?? 0) / atlagBelmagassag(p)) * 100) / 100; x.meret = { hossz: h, magassag: atlagBelmagassag(p) }; x.A = Math.round(h * x.meret.magassag * 100) / 100; }
                           else delete x.meret;
                         })}>
                           <option value="A">Felület</option>
-                          <option value="meret">Hossz × magasság</option>
+                          <option value="meret">h × m</option>
                         </select>
                         {f.meret ? <>
                           <Szam cimke="Határoló hossz" ertek={f.meret.hossz} egyseg="m" valt={(v) => fv(f.id, (x) => { x.meret!.hossz = v; x.A = Math.round(v * x.meret!.magassag * 100) / 100; })} />
+                          <span class="halkabb">×</span>
                           <Szam cimke="Magasság (belmagasság)" ertek={f.meret.magassag} egyseg="m" valt={(v) => fv(f.id, (x) => { x.meret!.magassag = v; x.A = Math.round(x.meret!.hossz * v * 100) / 100; })} />
-                          <span class="halkabb">= {sz(f.A, 2)} m²</span>
-                          {falhosszHelyisegekbol(p, f.retegrendId) > 0 && Math.abs(falhosszHelyisegekbol(p, f.retegrendId) - f.meret.hossz) > 0.01 && (
-                            <button class="link-gomb" onClick={() => fv(f.id, (x) => { x.meret!.hossz = falhosszHelyisegekbol(p, x.retegrendId); x.A = Math.round(x.meret!.hossz * x.meret!.magassag * 100) / 100; })}>hossz a helyiségekből: {sz(falhosszHelyisegekbol(p, f.retegrendId), 2)} m</button>
-                          )}
                         </> : <Szam cimke="Bruttó felület" ertek={f.A} egyseg="m²" valt={(v) => fv(f.id, (x) => { x.A = v; })} />}
                       </div>
                     </td>
+                    {opak.some((q) => q.meret) && <td class="szam">{f.meret && hH > 0 && Math.abs(hH - f.meret.hossz) > 0.01
+                      ? <button class="link-gomb" title="A hossz átvétele a helyiségeknél megadott külső falhosszakból" onClick={() => fv(f.id, (x) => { x.meret!.hossz = falhosszHelyisegekbol(p, x.retegrendId); x.A = Math.round(x.meret!.hossz * x.meret!.magassag * 100) / 100; })}>← {sz(hH, 2)} m</button>
+                      : f.meret && hH > 0 ? <span class="halkabb" title="A hossz megegyezik a helyiségekből adódóval">✓</span> : ''}</td>}
+                    <td class="szam">{sz(f.A, 2)} m²</td>
                     <td class="szam">{sz(feluletNettoA(p, f), 2)} m²</td>
-                    <td style="min-width:170px">
-                      <select aria-label="Hőhidasság" onChange={(e) => { const i = Number((e.target as HTMLSelectElement).value); fv(f.id, (x) => { x.chiKod = i; x.chi = CHI_VALASZTEK[i]!.ertek; }); }}>
-                        <option value="" selected={f.chiKod === undefined && f.chi === undefined}>Válassz…</option>
-                        {CHI_VALASZTEK.map((c, i) => ({ c, i })).filter(({ c }) => chiOpciok.includes(c)).map(({ c, i }) => (
-                          <option value={String(i)} selected={f.chiKod !== undefined ? f.chiKod === i : f.chi === c.ertek && chiOpciok.findIndex((x) => x.ertek === c.ertek) === chiOpciok.indexOf(c)}>{c.nev} (χ = {kov(c.ertek)})</option>
-                        ))}
-                      </select>
-                      {p.hohidMod && p.hohidMod !== 'chi' && chiErvenyes(p, f) === 0 && (f.chi ?? 0) > 0 && <small class="halkabb" style="display:block">χ nem számít – Ψ·l a Hőhidak lépésből</small>}
+                    <td class="t-valaszto">
+                      <div class="sorban">
+                        <select aria-label="Hőhidasság" title={chiNem ? 'χ nem számít – Ψ·l a Hőhidak lépésből' : undefined} onChange={(e) => { const i = Number((e.target as HTMLSelectElement).value); fv(f.id, (x) => { x.chiKod = i; x.chi = CHI_VALASZTEK[i]!.ertek; }); }}>
+                          <option value="" selected={f.chiKod === undefined && f.chi === undefined}>Válassz…</option>
+                          {CHI_VALASZTEK.map((c, i) => ({ c, i })).filter(({ c }) => chiOpciok.includes(c)).map(({ c, i }) => (
+                            <option value={String(i)} selected={f.chiKod !== undefined ? f.chiKod === i : f.chi === c.ertek && chiOpciok.findIndex((x) => x.ertek === c.ertek) === chiOpciok.indexOf(c)}>{c.nev} (χ = {kov(c.ertek)})</option>
+                          ))}
+                        </select>
+                        {chiNem && <span class="halkabb" title="χ nem számít – Ψ·l a Hőhidak lépésből">Ψ·l</span>}
+                      </div>
                     </td>
                   </tr>
                 );
               })}
             </tbody>
-            {opak.length > 1 && <tfoot><tr><td /><td colSpan={3}>Összesen ({opak.length} felület)</td><td /><td class="szam">{sz(opak.reduce((s, f) => s + feluletNettoA(p, f), 0), 2)} m²</td><td /></tr></tfoot>}
+            {opak.length > 1 && <tfoot><tr><td /><td colSpan={opak.some((f) => f.meret) ? 5 : 4}>Összesen ({opak.length} felület)</td><td class="szam">{sz(opak.reduce((s2, f) => s2 + (f.A ?? 0), 0), 2)} m²</td><td class="szam">{sz(opak.reduce((s2, f) => s2 + feluletNettoA(p, f), 0), 2)} m²</td><td /></tr></tfoot>}
           </table>
         </div>
         <button class="gomb" style="margin-top:12px" onClick={() => modosit((q) => {
@@ -149,10 +166,11 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
             <span class="halkabb">{ny.length} / {nyMind.length} sor · {sz(ny.reduce((s, f) => s + (f.darab ?? 1) * nyResz(f), 0), 0)} db · {sz(ny.reduce((s, f) => s + feluletNettoA(p, f) * nyResz(f), 0), 1)} m²{nySzuro.szint ? ' (a szintre eső rész)' : ''}</span>
           </div>
         )}
+        <ArnyekoloKioszto p={p} modosit={modosit} />
         {nyJelzes && <div class={nyJelzes.hiba ? 'hiba-doboz' : 'figyelmeztetes'} style="margin:8px 0;display:flex;gap:12px;align-items:flex-start"><span style="flex:1">{nyJelzes.uzenet}</span><button class="link-gomb" onClick={() => setNyJelzes(null)}>Bezár</button></div>}
         <div class="tabla-gorgeto">
           <table class="tabla">
-            <thead><tr><th aria-label="Kibontás és törlés"></th><th>Típus</th><th class="szam">Db</th><th>Tájolás</th><th>Dőlés</th><th>Falban</th><th>Helyiség</th><th class="szam">Felület</th><th>Árnyékoló</th><th class="szam" title="Külső akadályok miatti árnyékoltsági tényező (6.25: Fh · Fv · Ff), a fűtési hónapok átlaga – kattintásra az árnyékvetők szöge adható meg">F<sub>árny</sub></th><th class="szam" title="Passzív szoláris nyereség Qsd = Au · 0,9 · gn · F · Gs">Napnyereség<br /><span class="halkabb">fűtési idény / év</span></th></tr></thead>
+            <thead><tr><th aria-label="Kibontás és törlés"></th><th>Típus</th><th class="szam">Db</th><th>Tájolás</th><th>Dőlés</th><th>Falban</th><th>Helyiség</th><th class="szam">Felület</th><th>Árnyékoló</th><th class="szam" title="Külső akadályok miatti árnyékoltsági tényező (6.25: Fh · Fv · Ff), a fűtési hónapok átlaga – kattintásra az árnyékvetők szöge adható meg">F<sub>árny</sub></th><th class="szam" title="Passzív szoláris nyereség Qsd = Au · 0,9 · gn · F · Gs">Napnyereség<br /><span class="halkabb">idény / év, kWh</span></th></tr></thead>
             <tbody>
               {nyCsoportok.map(({ k, tagok }) => {
                 const f = tagok[0]!; const ids = new Set(tagok.map((x) => x.id));
@@ -180,7 +198,7 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                       <button class="sor-nyit" aria-expanded={nyitott} title={nyitott ? 'Helyiségek elrejtése' : 'Helyiségek megjelenítése'} onClick={() => setNyNyitva((x) => { const y = new Set(x); if (y.has(k)) y.delete(k); else y.add(k); return y; })}>{nyitott ? '▾' : '▸'}</button>
                       <button class="sor-torol" title={tagok.length > 1 ? `Törlés (mind a ${tagok.length} sor)` : 'Törlés'} aria-label="Törlés" onClick={() => modosit((q) => { q.feluletek = q.feluletek.filter((x) => !ids.has(x.id)); })}>✕</button>
                     </td>
-                    <td style="min-width:150px"><NyTipusValaszto p={p} ertek={f.nyilaszaroId} valt={(v) => fvCs((x) => { x.nyilaszaroId = v; })} /></td>
+                    <td class="t-valaszto"><NyTipusValaszto p={p} ertek={f.nyilaszaroId} valt={(v) => fvCs((x) => { x.nyilaszaroId = v; })} /></td>
                     <td style="min-width:58px">{tagok.length === 1 && !nySzuro.szint
                       ? <Szam cimke="Darab" ertek={f.darab ?? 1} lepes={1} min={1} valt={(v) => fv(f.id, (x) => { x.darab = Math.max(1, Math.round(v)); })} />
                       : tagok.every((x) => nyResz(x) === 1)
@@ -190,14 +208,23 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                         setNyJelzes(null); darabOsszes([...ids], uj);
                       }} /></span>
                       : <span class="szam" style="display:block;text-align:right" title="A helyiségenkénti darabszám a kibontott sorokban módosítható">{sz(db, Number.isInteger(db) ? 0 : 1)}</span>}</td>
-                    <td style="min-width:84px"><Valaszto cimke="Tájolás" ertek={f.tajolas ?? undefined} valt={(v) => fvCs((x) => { x.tajolas = v; delete x.tajolasTipp; })} opciok={TAJOLASOK} />{tagok.some((x) => x.tajolasTipp) && <small class="jel" style="display:inline-block;margin-top:2px;background:#FEF3C7;color:#92400E" title="Tervből: a nyílás nem volt egyértelműen falhoz köthető, a tájolás becsült – ellenőrizd (módosításkor a jelölés eltűnik).">becsült tájolás</small>}</td>
-                    <td style="min-width:124px"><Valaszto cimke="Dőlés" ertek={String(f.hajlasszog ?? 90)} valt={(v) => fvCs((x) => { x.hajlasszog = Number(v) as Felulet['hajlasszog']; })} opciok={HAJLAS} /></td>
-                    <td style="min-width:120px"><Valaszto cimke="Szülő fal" ertek={f.szuloId} ures="Nincs levonás" valt={(v) => fvCs((x) => { x.szuloId = v || undefined; })} opciok={opak.map((o) => ({ ertek: o.id, nev: o.nev }))} /></td>
-                    <td class="halkabb" style="min-width:90px">{helyek.length === 1 ? helyek[0] : helyek.length ? `${helyek.length} helyiség` : '–'}</td>
+                    <td style="min-width:84px" class={tagok.some((x) => x.tajolasTipp) ? 'becsult' : undefined} title={tagok.some((x) => x.tajolasTipp) ? 'Becsült tájolás – tervből: a nyílás nem volt egyértelműen falhoz köthető; ellenőrizd (módosításkor a jelölés eltűnik).' : undefined}><Valaszto cimke="Tájolás" ertek={f.tajolas ?? undefined} valt={(v) => fvCs((x) => { x.tajolas = v; delete x.tajolasTipp; })} opciok={TAJOLASOK} /></td>
+                    <td style="min-width:110px"><Valaszto cimke="Dőlés" ertek={String(f.hajlasszog ?? 90)} valt={(v) => fvCs((x) => { x.hajlasszog = Number(v) as Felulet['hajlasszog']; })} opciok={HAJLAS} /></td>
+                    <td class="t-fal"><Valaszto cimke="Szülő fal" ertek={f.szuloId} ures="Nincs levonás" valt={(v) => fvCs((x) => { x.szuloId = v || undefined; })} opciok={opak.map((o) => ({ ertek: o.id, nev: o.nev }))} /></td>
+                    <td class="halkabb t-egysor" title={helyek.join(', ')}>{helyek.length === 1 ? helyek[0] : helyek.length ? `${helyek.length} helyiség` : '–'}</td>
                     <td class="szam">{sz(tagok.reduce((s2, x) => s2 + feluletNettoA(p, x) * nyResz(x), 0), 2)} m²</td>
-                    <td class="halkabb" style="min-width:64px">{ar ? ar.megnevezes : 'nincs'}</td>
+                    <td class="t-arny">{ablakTipusE(nt ?? ({} as never)) ? (() => {
+                      // (az elhelyezés saját árnyékolója – „a típus szerint” a nyílászáró-típusét veszi)
+                      const sajat = tagok.every((x) => x.arnyekolo === f.arnyekolo) ? f.arnyekolo : 'vegyes';
+                      return <select aria-label="Árnyékoló" title={sajat === undefined ? `A típus szerint: ${ar?.megnevezes ?? 'nincs'}` : undefined} value={sajat === undefined ? '' : sajat === null ? '-' : sajat === 'vegyes' ? '~' : sajat.kod} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v === '~') return; fvCs((x) => { if (v === '') delete x.arnyekolo; else x.arnyekolo = v === '-' ? null : arnyekoloAdat(v) ?? null; }); }}>
+                        <option value="">{ar ? `${ar.megnevezes} (típus)` : 'nincs (típus)'}</option>
+                        <option value="-">nincs</option>
+                        {sajat === 'vegyes' && <option value="~">vegyes</option>}
+                        {ARNYEKOLOK.map((a) => <option value={a.kod}>{a.megnevezes}</option>)}
+                      </select>;
+                    })() : <span class="halkabb">–</span>}</td>
                     <td style="width:64px;text-align:right">{(() => { const a = nyilasArnyek(f); const Ft = a ? [9, 10, 11, 0, 1, 2, 3].reduce((s2, m) => s2 + a.F[m]!, 0) / 7 : 1; return <button class="link-gomb" title="Árnyékvetők (horizont, erkély/előtető, oldalfal) megadása" onClick={() => setArnyNyitva(arnyNyitva === k ? null : k)}>{sz(Ft, 2)}{f.arnyekvetok ? ' ◔' : ''}</button>; })()}</td>
-                    <td class="szam" style="white-space:nowrap">{napny ? <>{sz(napny.ideny, 0)} / {sz(napny.ev, 0)} kWh</> : '–'}</td>
+                    <td class="szam" style="white-space:nowrap">{napny ? <>{sz(napny.ideny, 0)} / {sz(napny.ev, 0)}</> : '–'}</td>
                   </tr>
                   {arnyNyitva === k && (() => {
                     const a = f.arnyekvetok ?? {};

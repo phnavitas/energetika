@@ -3,9 +3,10 @@ import { useState, useEffect, useRef } from 'preact/hooks';
 
 export function Mezo(p: { cim: string; sugo?: string; szeles?: boolean; rovid?: boolean; children: ComponentChildren }) {
   return (
-    <label class={`mezo${p.szeles ? ' szeles' : ''}${p.rovid ? ' rovid' : ''}`}>
+    <label class={`mezo${p.szeles ? ' szeles' : ''}${p.rovid ? ' rovid' : ''}${!p.rovid && !p.szeles && (p.sugo?.length ?? 0) > 50 ? ' ket' : ''}`}>
       <span>{p.cim}</span>
-      {p.children}
+      {/* (pontosan három rész – felirat, beviteli rész, súgó –: a rácsban a beviteli mezők egy vonalban futnak) */}
+      {Array.isArray(p.children) && p.children.filter((c) => c !== null && c !== undefined && c !== false && c !== '').length > 1 ? <div class="mezo-be">{p.children}</div> : p.children}
       {p.sugo && <small>{p.sugo}</small>}
     </label>
   );
@@ -61,7 +62,7 @@ export function Szam(p: { ertek: number | undefined; valt: (v: number) => void; 
 
 export function Valaszto<T extends string>(p: { ertek: T | undefined; valt: (v: T) => void; opciok: readonly { ertek: T; nev: string }[]; ures?: string; cimke?: string }) {
   return (
-    <select aria-label={p.cimke} onChange={(e) => p.valt((e.target as HTMLSelectElement).value as T)}>
+    <select aria-label={p.cimke} title={p.opciok.find((o) => o.ertek === p.ertek)?.nev} onChange={(e) => p.valt((e.target as HTMLSelectElement).value as T)}>
       {p.ures !== undefined && <option value="" selected={!p.ertek}>{p.ures}</option>}
       {p.opciok.map((o) => <option value={o.ertek} selected={o.ertek === p.ertek}>{o.nev}</option>)}
     </select>
