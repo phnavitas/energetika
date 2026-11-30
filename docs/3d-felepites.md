@@ -37,12 +37,18 @@ keresd, és ne előzze meg azt, amire épül (pl. kiváltó a nyílás után, pe
 - **1–4** kész, folyamatosan javul (illesztés: `docs/illesztes.md`).
 - **5** sávalap, pontalap, lemezalap a metszetből; **6** nincs.
 - **7–9** kész (nyílás a falban, áthidaló / monolit kiváltó, koszorú, attika).
-- **10** gyenge: a födém minden szinten a tömeg körvonala (a homlokzati hőszigetelés külső síkja), egyetlen
-  30 cm-es (vagy a metszet rétegrendjének megfelelő) lemez; a padló nem külön test (az ELBA-ban mennyiségként igen:
-  a helyiségek nettó területe); peremszigetelés nincs; közbenső födém a 3D-ben csak ismert rétegrenddel; erkélylemez nincs.
+- **10** (2026-11-30): a szerkezeti födém a bruttón (a homlokzati hőszigetelés síkján belül), a szélén 5 cm
+  peremszigetelés, a padlórétegek a helyiségek nettó területén külön testként (`fodemReszek`); a hihetetlen
+  (< 15 cm) rétegrend-vastagság helyett a szintmagasság és a belmagasság különbsége. Hiányzik: erkélylemez, a
+  peremszigetelés vastagsága a metszetből, a födém a teherhordó falakon (nem a fal külső síkjáig) – lemezalapnál más.
 - **11** a fal rétegrendjében (rétegként), külön folytonosság-ellenőrzés nincs.
 - **12** a hőtechnikai felületekben (vizszintes burok) igen, 3D-testként nem.
-- **13** magastető: felülnézetből, szintjelekből, metszetből; hibái: `gerincTul`, `magastetoElvetve`.
+- **13** magastető: felülnézetből, szintjelekből, metszetből; hibái: `gerincTul`, `magastetoElvetve`. Tört (manzárd)
+  tető (2026-11-30): a metszet második, laposabb hajlásfelirata és az eresz–törés–gerinc szintjel-hármas
+  (`toresJelekbol`) alapján – alul a meredek tető a törés síkjáig, fölötte a lapos. Tata, Baji u.-n még nem lép
+  életbe: a metszeten nincs ±0,00, a szintek felismerése (`szintekKeres`) a −1,42-es alapjelből indul, így a
+  tetőtér padlója +7,44 lesz a valódi ~+6,19 helyett, és az eresz (+6,16) a keresési tartomány alá esik – az 1. lépés
+  (szintek) javítása kell előbb.
 - **14** a tető egy vastag test (a metszet rétegrendjének vastagságával); rétegek, héjalás külön nincs.
 - **15, 17–20** nincs.
 - **16** lapostető a felső szint által nem fedett részen, attika a koszorúnál; rétegek csak mennyiségként.

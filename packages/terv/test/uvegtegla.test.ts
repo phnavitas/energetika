@@ -20,3 +20,15 @@ describe('üvegtégla a homlokzaton', () => {
     expect(uvegteglaMezok(ix)).toHaveLength(0);
   });
 });
+
+import { toresJelekbol } from '../src/metszetGeom';
+// Tata, Baji u. (A-A metszet): alul 59°, a törés fölött 22°; eresz +6,16, törés +8,70, gerinc +10,26
+describe('tört (manzárd) tető a szintjelekből', () => {
+  // (a jelek gyakorisága a metszeteken és homlokzatokon: a törés +8,70 nyolcszor, a +8,58 födémjel egyszer)
+  const j = ([[6.16, 4], [8.7, 8], [10.26, 6], [9.03, 1], [8.58, 1]] as const).map(([v, db]) => ({ v, db, hom: true }));
+  it('a 10 m széles tetőtesten megtalálja a hármast', () => {
+    expect(toresJelekbol(j, 59, 22, 10, 5.5)).toMatchObject({ zEresz: 6.16, zTores: 8.7, gerinc: 10.26 });
+  });
+  it('egyetlen hajlással (a2 ≥ a1) nincs', () => { expect(toresJelekbol(j, 22, 59, 10, 5.5)).toBeNull(); });
+  it('túl keskeny tetőtesthez nem illik', () => { expect(toresJelekbol(j, 59, 22, 5, 5.5)).toBeNull(); });
+});
