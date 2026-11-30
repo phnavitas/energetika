@@ -84,7 +84,7 @@ export function pdfModellElemek(modell: EpuletModell, van: (gid: string) => bool
     switch (a.fajta) {
       case 'fal': id = elso(G('W-' + a.fal.id)); break;
       case 'nyilas': id = elso(G('N-' + a.id)); break;
-      case 'fodem': id = elso(G('F-' + a.id)); break;
+      case 'fodem': id = a.resz === 'padlo' ? elso(G('F-' + a.id + '-PADLO'), G('F-' + a.id)) : elso(G('F-' + a.id)); break;
       case 'lapos': id = elso(G('F-' + a.fodem)); break;
       case 'piller': id = elso(G('P-' + a.id)); break;
       case 'gerenda': id = elso(G('G-' + a.id)); break;

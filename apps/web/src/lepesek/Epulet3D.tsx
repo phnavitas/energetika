@@ -82,6 +82,7 @@ export function Epulet3D({ modell, magassag = 600, kivNy, onNyilas, onElem, hiba
 
   // a motor egyszer indul; a többi hatás csak állapotot állít rajta (a geometria csak a modell változásakor épül újra)
   const hivas = useRef({ onElem, onNyilas, onHiba }); hivas.current = { onElem, onNyilas, onHiba };
+  const modellRef = useRef(modell); modellRef.current = modell;
   useEffect(() => {
     const el = hely.current; if (!el) return;
     const n = nezoNyit(el, { tipusok: EPULET_TIPUSOK, tipusBeall: tipusB, arnyekolas: ao, duplaKijelol: false, onJelolo: (i) => hivas.current.onHiba?.(i),
@@ -89,6 +90,8 @@ export function Epulet3D({ modell, magassag = 600, kivNy, onNyilas, onElem, hiba
         const a = e?.adat as EpuletForras | undefined; hivas.current.onNyilas?.(a?.fajta === 'nyilas' ? a.forras ?? null : null); } });
     nezo.current = n;
     (globalThis as { __epulet3dKep?: () => string }).__epulet3dKep = () => n.kep();
+    // (ellenőrző szkripteknek: a motor, és a teljes – minden födémes, ELBA-szerű – modell megjelenítése)
+    (globalThis as { __epulet3d?: unknown }).__epulet3d = { nezo: n, modell: () => modellRef.current, minden: () => n.elemek(epuletElemek(modellRef.current, { mindenFodem: true }), []) };
     return () => { n.bezar(); nezo.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // (a hívó minden rajzoláskor új hibalistát ad – a geometria csak a tartalom változásakor épül újra)

@@ -11,7 +11,7 @@ import { poligonKulonbseg } from './poligonKulonbseg';
 import type { Lap } from './kinyeres';
 import { jelmagyarazat, jelmagyarazatNev, type JelmagyarazatTetel } from './jelmagyarazat';
 import { anyagKepez } from './metszet';
-import { ereszGerincJelekbol, type FodemSav, type MetszetElem, type SzintJelDb } from './metszetGeom';
+import { ereszGerincJelekbol, toresJelekbol, type FodemSav, type MetszetElem, type SzintJelDb } from './metszetGeom';
 import type { AlaprajzFeldolgozas } from './elemzes';
 import type { FalSzakasz, Raszter } from './raszter';
 import { burokMeres, burokTomeg, elKornyezet, helyisegKorvonal, type Poligon } from './burok';
@@ -145,6 +145,16 @@ export interface Fodem {
   /** Lapostető (az alsó szint felső szint által le nem fedett része, a teljes modellben): vetületi terület (m²), szabad
    *  széle (m), a felső szint falához csatlakozó hossza (m), a rajta álló attika hossza (m). */
   lapos?: { terulet: number; szel: number; csatl: number; attika: number };
+  /** Az építés sorrendjének 10. lépése (docs/3d-felepites.md) – csak a 3D-nek / ELBA-nak, a hőtechnikát nem érinti:
+   *  - szerk: a szerkezeti födém (lemez) a BRUTTÓ területen – a falak szerkezeti külső síkján belül, a peremszigetelés
+   *    sávjával beljebb –, felső síkja z − padló, vastagsága `vastag` − padló;
+   *  - padlo: a padlórétegek (esztrich, lépéshang- / padlószigetelés, burkolat) vastagsága – a NETTÓ területen, a
+   *    fölötte lévő szint helyiségeinek körvonalán (Ter.poligonok), felső síkja z;
+   *  - perem: a födém szélén a peremszigetelés gyűrűje (a szerkezeti födém széle és a fal szerkezeti külső síkja között),
+   *    a szerkezeti födém magasságában. */
+  szerk?: { poligonok: P2[][]; vastag: number };
+  padlo?: { vastag: number; terek: string[] };
+  perem?: { kulso: P2[][]; belso: P2[][]; szel: number };
 }
 
 /**
@@ -196,7 +206,9 @@ export interface Alapozas { id: string; fajta: 'savalap' | 'labazat' | 'pontalap
  * Magastető a legfelső szint körvonalán (tetoModell.tetoHaromszogek): a tetőfelület háromszögei – az ELBA ebből bontja
  * fő tetőre és tetőszakaszokra (ElbaBimGeometria.tetoBontas) –, az ereszvonal, a hajlás és az ereszkiállás.
  */
-export interface Magasteto { szint: string; hajlas: number; kiallas: number; kiallasBecsult: boolean; /** a kiállás forrása, ha nem a metszet: a felülnézet élgerinc- és vápavégei */ kiallasForras?: 'felulnezet';
+export interface Magasteto { szint: string; hajlas: number; kiallas: number;
+  /** Tört (manzárd) tető: a törés magassága és a felső szakasz hajlása (a `hajlas` az alsóé). */
+  torott?: { zTores: number; hajlas: number }; kiallasBecsult: boolean; /** a kiállás forrása, ha nem a metszet: a felülnézet élgerinc- és vápavégei */ kiallasForras?: 'felulnezet';
   /** derekszogu: pontos (téglalapos bontás, főirányba forgatva); konvex: élsíkok alsó burkolója; vaz: egyenes váz (ferde, nem konvex); kozelito: derékszögűsített körvonal */
   mod: 'derekszogu' | 'konvex' | 'vaz' | 'kozelito'; zEresz: number; eresz: P2[]; haromszogek: [number, number, number][][];
   /** A tető alá vont fedett teraszok (a szint körvonalán kívül, szabad pillérsorig – fedettTerasz) alaprajzi sávjai. */
@@ -217,6 +229,9 @@ export interface Magasteto { szint: string; hajlas: number; kiallas: number; kia
  *  lapostetős sávok (modellkoordináta, m: 'x' – az x ∈ [a, b] sáv, 'y' – az y ∈ [a, b] sáv; a homlokzatokról –
  *  tetoReszek.laposTetoSavok –, ill. kézzel): ezeken a szint körvonalának része lapostetős, a többi kap magastetőt. */
 export interface MagastetoBe { hajlas: number; orom?: Record<number, number>; kiallas?: number;
+  /** A metszet további tetőhajlás-feliratai (fok): tört (manzárd) tetőnél a felső, laposabb szakasz hajlása ezek közül –
+   *  ha a szintjelekben van hozzá illő eresz–törés–gerinc hármas (toresJelekbol). */
+  masodikHajlas?: number[];
   /** (belső) a fő épületrész eresze – a további részek ezt öröklik, ha a szintjelekből nincs saját párjuk */
   zEreszFo?: number;
   /** a hajlást a felhasználó adta meg – a szintjelekkel való ellentmondás miatt sem vetjük el */
@@ -643,6 +658,8 @@ export function epuletModell(lapok: LapBemenet[], opt: { fodemSavok?: FodemSav[]
       n.athidalo = k.athidaloMonolit && kz0 - top > 0.02 && kz0 - top < 0.9 ? 'monolit' : 'eloregyartott'; }
   }
   for (const fd of fodemek) if (fd.lapos) fd.lapos.attika = sz(koszoruk.filter((k) => k.fajta === 'attika' && k.szint === fd.alatt).reduce((t, k) => t + k.hossz, 0), 2);
+  // 10. födémek, padlók (docs/3d-felepites.md): szerkezeti födém a bruttón, padló a nettón, peremszigetelés
+  if (lapok.some((L) => L.kizart)) fodemReszek(fodemek, falak, terek, szintek);
   const gerendak = gerendaKeres(lapok, falak, fodemek, koszoruk);
   let magasteto = opt.teto ? magastetoEpit(szintek, fodemek, koszoruk, opt.teto, pillerek) : null;
   // A homlokzatok szintjelei fölé 2 m-nél többel nyúló magastető nem a tervé – a hajlás felismerése téves (RSP: lapostetős,
@@ -1215,6 +1232,21 @@ type T3 = [number, number, number];
  * Tetőrészek egyesítése felülnézetben: minden rész háromszögeiből levágjuk azt a részt, amely egy másik rész valamelyik
  * háromszöge alatt (alacsonyabban) van – a látható tetőfelület a felső burkoló. Konvex darabolással (félsíkok).
  */
+/** A háromszögek z ≤ zV része (a vágósík alatti sokszög legyezőszerűen háromszögelve). */
+function zAlattVag(h: [number, number, number][][], zV: number): [number, number, number][][] {
+  const ki: [number, number, number][][] = [];
+  for (const tri of h) {
+    const out: [number, number, number][] = [];
+    for (let i = 0; i < tri.length; i++) {
+      const a = tri[i]!, b = tri[(i + 1) % tri.length]!, ab = a[2] <= zV + 1e-9, bb = b[2] <= zV + 1e-9;
+      if (ab) out.push(a);
+      if (ab !== bb) { const u = (zV - a[2]) / (b[2] - a[2]); out.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]), zV]); }
+    }
+    for (let i = 1; i + 1 < out.length; i++) ki.push([out[0]!, out[i]!, out[i + 1]!]);
+  }
+  return ki;
+}
+
 export function tetoUnio(reszek: T3[][][]): T3[][][] {
   type F = [number, number, number]; // α x + β y + γ ≥ 0
   const sik = (t: T3[]) => { const [a, b, c] = t as [T3, T3, T3]; const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -1297,7 +1329,10 @@ function magastetoEgy(szintek: Szint[], fodemek: Fodem[], koszoruk: Koszoru[], t
   const zMinE = fel.z0 + (fel.kod === 'T' ? 0.3 : Math.min(fel.belmag, 2.2));
   const eg = t.szintJelek?.length ? (ereszGerincJelekbol(t.szintJelek, t.hajlas, W[0], zMinE, t.kiallas) ?? ereszGerincJelekbol(t.szintJelek, t.hajlas, W, zMinE, t.kiallas)) : null;
   if ((globalThis as { OROMDBG?: unknown }).OROMDBG) console.log('OROMDBG szintjelek', fel.id, fel.z0, 'W', W.map((v) => v.toFixed(2)).join('…'), 'hajlás', t.hajlas, JSON.stringify(t.szintJelek), '→', JSON.stringify(eg));
-  let kiallas = t.kiallas ?? eg?.kiallas ?? 0.5;
+  // tört (manzárd) tető: a metszet laposabb második hajlásával az eresz–törés–gerinc hármas (a magastető-hajlás az alsó)
+  const tores = t.szintJelek?.length && !t.hajlasKezi ? (t.masodikHajlas ?? []).filter((a2) => a2 <= t.hajlas - 10 && a2 >= 10)
+    .map((a2) => { const r = toresJelekbol(t.szintJelek!, t.hajlas, a2, W, zMinE, t.kiallas); return r ? { ...r, a2 } : null; }).find((r) => !!r) ?? null : null;
+  let kiallas = t.kiallas ?? tores?.kiallas ?? eg?.kiallas ?? 0.5;
   const sarok = sarokTerasz(kisLepcsoNelkul(pol1), pillerek.filter((p) => p.szint === fel.id && p.hely === 'szabad'));
   fedett.push(...sarok.fedett);
   let pol = kisLepcsoNelkul(sekelyFulkeNelkul(sarok.pol, Math.max(kiallas, 0.6)));
@@ -1340,7 +1375,7 @@ function magastetoEgy(szintek: Szint[], fodemek: Fodem[], koszoruk: Koszoru[], t
   if (kiallasKezi) pol = oldalKiallas(pol, kiallasKezi, kiallas);
   const k = koszoruk.find((q) => q.szint === fel.id && q.fajta !== 'attika');
   // (a további épületrész saját jelpár híján a fő rész ereszét örökli – ugyanaz a legfelső szint; a koszorú csak utána)
-  const zEresz = zEreszAlso ?? sz(eg?.zEresz ?? t.zEreszFo ?? (k ? k.zFelso : fel.z0 + fel.h), 2);
+  const zEresz = zEreszAlso ?? sz(tores?.zEresz ?? eg?.zEresz ?? t.zEreszFo ?? (k ? k.zFelso : fel.z0 + fel.h), 2);
   // lapostetős sávok: a körvonal ezekbe eső része lapostető, a maradék darabjai kapnak magastetőt (legalább 2 m széles,
   // 8 m²-es darabok; ha a sávok a körvonal 85 %-át fedik, nincs magastető)
   let darabok: P2[][] = [pol], lapos: P2[][] = [];
@@ -1392,6 +1427,14 @@ function magastetoEgy(szintek: Szint[], fodemek: Fodem[], koszoruk: Koszoru[], t
   const reszek: { eresz: P2[]; haromszogek: [number, number, number][][] }[] = [];
   for (const d of darabok) {
     let oromKert = false;
+    if (tores) {
+      // tört tető: az alsó (meredek) tető a törés síkjáig, fölötte a törésvonalon – az eresz körvonalának a törés
+      // magasságához tartozó párhuzamos eltolásán – a laposabb felső tető (oromfal nélkül: a manzárd kontyolt)
+      const g1 = tetoHaromszogek({ korvonal: d, hajlas: t.hajlas, kiallas, zEresz });
+      const be = g1 ? poligonBefele(g1.eresz, (tores.zTores - zEresz) / Math.tan((t.hajlas * Math.PI) / 180)) : null;
+      const g2 = be && Math.sign(teruletP(be)) === Math.sign(teruletP(g1!.eresz)) && Math.abs(teruletP(be)) > 2 ? tetoHaromszogek({ korvonal: be, hajlas: tores.a2, kiallas: 0, zEresz: tores.zTores }) : null;
+      if (g1 && g2) { mod = mod ?? g1.mod; reszek.push({ eresz: g1.eresz, haromszogek: [...zAlattVag(g1.haromszogek, tores.zTores), ...g2.haromszogek] }); continue; }
+    }
     let g = tetoHaromszogek({ korvonal: d, hajlas: t.hajlas, kiallas, zEresz, orom: (ir, szel) => { const v = (t.orom?.[ir] ?? 0) >= 0.6 * szel; if (v) oromKert = true; return v; } });
     // ellenőrzés: a tetősíkok alaprajzi vetülete nem lehet nagyobb az eresz körvonalánál (oromfallal az összetett – L, T –
     // alaprajzon a síkok átfedhetnek); ilyenkor oromfal nélkül
@@ -1419,7 +1462,7 @@ function magastetoEgy(szintek: Szint[], fodemek: Fodem[], koszoruk: Koszoru[], t
   }
   for (const h of ft) fo!.haromszogek.push(...h);
   const kerP = (p: P2[]) => p.map(([x, y]) => [sz(x), sz(y)] as P2);
-  return { szint: fel.id, hajlas: t.hajlas, kiallas, kiallasBecsult: t.kiallas === undefined && !eg && felulKiallas === undefined, ...(felulKiallas !== undefined ? { kiallasForras: 'felulnezet' as const } : {}), mod, zEresz, eresz: kerP(fo!.eresz),
+  return { szint: fel.id, hajlas: t.hajlas, ...(tores ? { torott: { zTores: tores.zTores, hajlas: tores.a2 } } : {}), kiallas, kiallasBecsult: t.kiallas === undefined && !eg && !tores && felulKiallas === undefined, ...(felulKiallas !== undefined ? { kiallasForras: 'felulnezet' as const } : {}), mod, zEresz, eresz: kerP(fo!.eresz),
     ...(fedett.length ? { fedett } : {}), ...(oromElvetve ? { oromElvetve } : {}), ...(lapos.length ? { lapos: lapos.map(kerP), laposSav: sav.map((q) => ({ tengely: q.tengely, a: sz(q.a), b: sz(q.b), ...(q.felteto ? { felteto: { ...q.felteto, c0: sz(q.felteto.c0), c1: sz(q.felteto.c1) } } : {}) })) } : {}), ...(tobbi.length ? { tovabbiEresz: tobbi.map((q) => kerP(q.eresz)) } : {}), ...(feltetok.length ? { felteto: feltetok.map((f) => ({ ...f, pol: kerP(f.pol) })) } : {}),
     // (µm-re kerekítve: a tetőbontás az élek egyezéséből dolgozik – a mm-es kerekítés a T-csatlakozású élpontokat leviszi az élről)
     haromszogek: reszek.flatMap((q) => q.haromszogek).map((h) => h.map(([x, y, z]) => [sz(x, 6), sz(y, 6), sz(z, 6)] as [number, number, number])) };
@@ -1952,6 +1995,57 @@ function fedettTerasz(pol: P2[], szabad: Piller[]): { pol: P2[]; fedett: P2[][] 
  * - sávalap: alapozás- / sávalap-rétegű, 30–150 cm széles és magas elem (a leggyakoribb keresztmetszet), a teherhordó
  *   falak alatt; lábazati fal a sávalapra (± 5 cm) ülő, 15–45 cm széles, zsalukő / lábazat / alapozás-rétegű elem.
  */
+/** Poligon párhuzamos eltolása befelé (d > 0) – a csúcsokban a két szomszédos él eltolt egyenesének metszéspontja
+ *  (hegyes szögnél korlátozva). */
+export function poligonBefele(p: P2[], d: number): P2[] {
+  const n = p.length; if (n < 3 || !d) return p;
+  let A = 0; for (let i = 0; i < n; i++) { const a = p[i]!, b = p[(i + 1) % n]!; A += a[0] * b[1] - b[0] * a[1]; }
+  const s = A > 0 ? 1 : -1, nrm = (v: P2): P2 => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+  return p.map((c, i) => {
+    const a = p[(i + n - 1) % n]!, b = p[(i + 1) % n]!;
+    const n1 = nrm([-(c[1] - a[1]) * s, (c[0] - a[0]) * s]), n2 = nrm([-(b[1] - c[1]) * s, (b[0] - c[0]) * s]);
+    const m = nrm([n1[0] + n2[0], n1[1] + n2[1]]), k = d / Math.max(0.3, m[0] * n1[0] + m[1] * n1[1]);
+    return [c[0] + m[0] * k, c[1] + m[1] * k] as P2;
+  });
+}
+
+/** A padlórétegek (a födém fölötti, nem szerkezeti rétegek) a metszet rétegrendjében: felülről a szerkezeti rétegig. */
+const PADLO_RETEG = /padl|esztrich|aljzat|burkol|l[ée]p[ée]shang|ágyaz|kiegyenl|parketta|j[áa]r[óo]r[ée]teg|csempe|lap(burk)?/i;
+const SZIG_RETEG = /szig|eps|xps|k[őo]zetgyapot|[üu]veggyapot|polisztirol|hab/i;
+
+/**
+ * 10. lépés: a födém részei (Fodem.szerk / padlo / perem). A tömeg körvonala (Fodem.poligonok) a homlokzati
+ * hőszigetelés külső síkja: a szerkezeti födém ennél a külső falak hőszigetelésével (a fal vastagsága és magja
+ * különbségének mediánja, a vakolat 3 cm-ével csökkentve) beljebb, a közbenső és felső födém a peremszigetelés (5 cm)
+ * szélességével még beljebb. A padlóréteg a metszet rétegrendjéből (felülről a szerkezeti rétegig), ennek híján
+ * talajon fekvő padlónál 15, közbenső födémen 10 cm.
+ */
+function fodemReszek(fodemek: Fodem[], falak: Fal[], terek: Ter[], szintek: Szint[]) {
+  const hsz0 = falak.filter((f) => f.kulso && f.mag && f.vastag > f.mag).map((f) => Math.max(0, f.vastag - f.mag! - 0.03)).sort((a, b) => a - b);
+  const hsz = Math.min(0.3, hsz0.length ? hsz0[hsz0.length >> 1]! : 0);
+  for (const fd of fodemek) {
+    if (fd.lapos) continue;
+    const alj = fd.alatt === null, ter = fd.folott ? terek.filter((t) => t.szint === fd.folott && t.kategoria !== 'kulter') : [];
+    // a padló vastagsága: a rétegrend felső, nem szerkezeti rétegei (szigetelés a szerkezet fölött padlószigetelés)
+    // a teljes vastagság: a rétegrendé, ha hihető (≥ 15 cm); különben az alatta lévő szint padló–padló magasságának és
+    // belmagasságának különbsége (20–80 cm között), ennek híján a modellé
+    const ra = fd.alatt ? szintek.find((q) => q.id === fd.alatt) : undefined, hGeo = ra && fd.folott ? ra.h - ra.belmag : NaN;
+    const rSum = fd.retegek?.reduce((t, r) => t + r.vastag, 0) ?? 0, retJo = rSum >= 0.15;
+    const V = retJo || !(hGeo >= 0.2 && hGeo <= 0.8) ? fd.vastag : hGeo;
+    let padlo = 0;
+    if (fd.retegek?.length && retJo) { for (const r of fd.retegek) { if (PADLO_RETEG.test(r.reteg) || SZIG_RETEG.test(r.reteg) || r.vastag < 0.08) padlo += r.vastag; else break; } }
+    else padlo = ter.length ? (alj ? 0.15 : 0.1) : 0;
+    if (!ter.length || padlo >= V - 0.05) padlo = ter.length ? Math.min(padlo, V / 2) : 0;
+    // peremszigetelés: a felmenő falas szinteken (nem a talajon fekvő padlónál) a födém szélén
+    const peremSz = alj ? 0 : 0.05;
+    const kulso = fd.poligonok.filter((q) => q.length >= 3).map((q) => poligonBefele(q, hsz));
+    const belso = kulso.map((q) => poligonBefele(q, peremSz));
+    fd.szerk = { poligonok: belso, vastag: Math.max(0.05, V - padlo) };
+    if (padlo > 0) fd.padlo = { vastag: padlo, terek: ter.map((t) => t.id) };
+    if (peremSz > 0) fd.perem = { kulso, belso, szel: peremSz };
+  }
+}
+
 function alapozasKeres(szintek: Szint[], falak: Fal[], elemek: MetszetElem[], pillerek: Piller[] = [], savok: FodemSav[] = [], fodemek: Fodem[] = []): Alapozas[] {
   const also = szintek[0]; if (!also) return [];
   const ki0: Alapozas[] = [];

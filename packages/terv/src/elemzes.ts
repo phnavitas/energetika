@@ -13,7 +13,7 @@ import { gepkocsik } from './gepkocsi';
 import { kotaEllenoriz } from './kota';
 import type { TintaKep } from './tinta';
 import { meretaranyKotabol, automatikusHelyisegek, lakasCsoportok, arnyalatHatarok, type SzurkeKep } from './autohelyiseg';
-import { terdfalGeometria, tetoHajlasRajzbol, padloigEroTeto, type PadloigTeto } from './metszetGeom';
+import { terdfalGeometria, tetoHajlasRajzbol, ferdeTetoHossz, padloigEroTeto, type PadloigTeto } from './metszetGeom';
 import { fuggonyfalak, szarnyFeliratE, jeloletlenNyilasok, lancNyilasok, tetoablakJelek, type TetoablakJel, nyilasFeliratok, nyilasokHozzarendel, falfulkeE, type TervNyilas, type NyilasFelirat } from './nyilaszarok';
 import { talajOldal } from './talaj';
 import { retegrendBlokkok, szerepBecsles, retegekEpit, szintekKeres, tetoterKeres, type TetoterAdat, type TervRetegrend, type SzerepBecsles, type TervRetegUI, type SzintEredmeny } from './metszet';
@@ -810,6 +810,8 @@ export interface MetszetFeldolgozas {
   tetoHajlas?: number;
   /** A tető a földszinti padlóig fut le (A alakú ház, a tető alatt nincs szintmagas külső fal): a szint tetőtér. */
   padloigTeto?: PadloigTeto;
+  /** A metszet tetőhajlás-feliratai (fok, 10–80°), amelyek szögében legalább 3 m ferde vonal fut – tört tetőnél a két hajlás. */
+  tetoSzogek?: number[];
 }
 
 /**
@@ -833,6 +835,8 @@ export function metszetFeldolgoz(lap: Lap): MetszetFeldolgozas {
   // „padlásfödém” a belső gerinc (a tér a gerincig nyitott); a térdfal-felirat elsőbbséget kap
   const hj = tt?.hajlas ?? tetoHajlas;
   const pt = hj ? padloigEroTeto(lap, hj, mpp) : null;
+  const szogek = [...new Set(lap.szovegek.flatMap((t) => { const m = /^(\d{1,2}(?:[,.]\d)?)\s*°$/.exec(t.s.trim()); const v = m ? Number(m[1]!.replace(',', '.')) : NaN; return v >= 10 && v <= 80 ? [v] : []; }))]
+    .filter((v) => ferdeTetoHossz(lap, v, mpp) >= 3).sort((a, b) => b - a);
   const tt2: TetoterAdat | null = pt
     ? { ...(tt ?? { terdfalTipp: null }), hajlas: hj!, terdfal: tt?.terdfalForras === 'felirat' ? tt.terdfal : pt.terdfal, terdfalForras: tt?.terdfalForras === 'felirat' ? 'felirat' : 'rajz', belmagassag: pt.gerinc, padlo: 0 }
     : tt;
@@ -842,6 +846,7 @@ export function metszetFeldolgoz(lap: Lap): MetszetFeldolgozas {
     tetoter: tt2,
     ...(tetoHajlas ? { tetoHajlas } : {}),
     ...(pt ? { padloigTeto: pt } : {}),
+    ...(szogek.length ? { tetoSzogek: szogek } : {}),
   };
 }
 

@@ -627,6 +627,8 @@ export function tervFolyamat(S: FolyamatAllapot) {
   // (a címben szint nélküli alaprajz – „UTCASZINTI ALAPRAJZ” – szintje a helyiségek szintjeleiből)
   const lapSzintek0 = (i: number) => {
     const c = szintekCimbol(S.lapok[i]?.cim ?? ''); if (c.length) return c;
+    // (a lap címe csak „ALAPRAJZ”: a fájlnév szintje – „É-1.3 Tervezett tetőtéri alaprajz.pdf” –, ennek híján a szintjelek)
+    const cf = szintekCimbol((S.lapok[i]?.fajl ?? '').replace(/\.pdf$/i, '')); if (cf.length) return cf;
     const a = S.elemzesek[i], l = S.lapok[i];
     return typeof a === 'object' && l?.szerep === 'alaprajz' && l.lap ? szintJelekbol(l.lap.szovegek, a.e.helyisegek) : [];
   };
@@ -1065,7 +1067,8 @@ export function tervFolyamat(S: FolyamatAllapot) {
     // körvonalával (kézi kiállásnál nem)
     const szintJelek = hajlas && MK.kiallas === undefined ? szintJelekLapokrol(S.lapok.filter((l) => l.szerep === 'metszet' || l.szerep === 'homlokzat').map((l) => ({ lap: l.lap, homlokzat: l.szerep === 'homlokzat' }))) : [];
     const felul = hajlas ? tetoFelulAdat(eszakSz) : null;
-    const teto = hajlas ? { hajlas, ...(MK.hajlas !== undefined ? { hajlasKezi: true } : {}), orom: oromK, ...(felul ? { felul: felul.sz } : {}), ...(MK.kiallasOldal && Object.keys(MK.kiallasOldal).length ? { kiallasOldal: MK.kiallasOldal } : {}), ...(kiall ? { kiallas: kiall } : {}), ...(MK.kiallas !== undefined ? { kiallasKezi: true } : {}), ...(szintJelek.length ? { szintJelek } : {}), ...(lapos.length ? { lapos } : {}), ...(laposOldal ? { laposOldal } : {}), ...(MK.felteto ? { feltetoOldal: MK.felteto } : {}) } : undefined;
+    const masodik = (S.me?.tetoSzogek ?? []).filter((v) => hajlas && v <= hajlas - 10);
+    const teto = hajlas ? { hajlas, ...(masodik.length ? { masodikHajlas: masodik } : {}), ...(MK.hajlas !== undefined ? { hajlasKezi: true } : {}), orom: oromK, ...(felul ? { felul: felul.sz } : {}), ...(MK.kiallasOldal && Object.keys(MK.kiallasOldal).length ? { kiallasOldal: MK.kiallasOldal } : {}), ...(kiall ? { kiallas: kiall } : {}), ...(MK.kiallas !== undefined ? { kiallasKezi: true } : {}), ...(szintJelek.length ? { szintJelek } : {}), ...(lapos.length ? { lapos } : {}), ...(laposOldal ? { laposOldal } : {}), ...(MK.felteto ? { feltetoOldal: MK.felteto } : {}) } : undefined;
     // a metszet külsőfal-rétegrendjei (a fal hőszigetelése, ha az alaprajzon nem falként rajzolt)
     const kulsoFalRetegrend = (me?.blokkok ?? []).filter((b) => b.becsles.szerep === 'fal' && !b.becsles.kihagy).map((b) => ({ kod: b.rr.kod,
       retegek: b.retegek.filter((r) => !r.kimarad && r.dCm > 0).map((r) => ({ leiras: r.forras, vastag: r.dCm / 100, szigeteles: /hőszigetel/i.test(anyag(r.anyagId)?.kategoria ?? '') || /hőszigetel|\beps\b|\bxps\b|kőzetgyapot|üveggyapot/i.test(r.forras) })) }))

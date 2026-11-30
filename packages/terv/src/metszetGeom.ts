@@ -446,6 +446,33 @@ export function padloigEroTeto(lap: Lap, hajlas: number, mPerPt?: number): Padlo
 }
 
 /** A metszet- és homlokzatlapok szintjelei (pozitív): érték, hány lapon szerepel, és szerepel-e homlokzaton. */
+/**
+ * TÖRT (MANZÁRD) TETŐ a szintjelekből (2026-11-30, Tata, Baji u.: alul 59°, a törés fölött 22°; eresz +6,16, törés +8,70,
+ * gerinc +10,26): az eresz (homlokzati jel), a törés és a gerinc hármasa, amelyre az alsó (a1) és a felső (a2) hajlással a
+ * tető vízszintes kinyúlása – (törés − eresz) / tg a1 + (gerinc − törés) / tg a2 – a tetőtest fél szélessége plusz a
+ * 0,2–1,2 m-es ereszkiállás (W: a szélesség vagy tartománya, mint az ereszGerincJelekbol-nál). A törés a gerinc előtt
+ * (a felső rész legalább 1 m széles), mindkét szakasz legalább 0,5 m magas.
+ */
+export function toresJelekbol(jelek: SzintJelDb[], a1: number, a2: number, W: number | [number, number], zMin: number, kiallas?: number): { zEresz: number; zTores: number; gerinc: number; kiallas: number } | null {
+  const [W0, W1] = typeof W === 'number' ? [W, W] : W;
+  const t1 = Math.tan((a1 * Math.PI) / 180), t2 = Math.tan((a2 * Math.PI) / 180); if (!(t1 > 0) || !(t2 > 0) || !(W1 > 2) || a2 >= a1) return null;
+  const db = new Map(jelek.map((j) => [j.v, j.db]));
+  const jel = jelek.filter((j) => j.db >= 1), kp = kiallas ?? 0.5;
+  const jo: { e: number; t: number; g: number; k: number; d: number; n: number }[] = [];
+  for (const E of jel) { const e = E.v; if (e < zMin || !E.hom) continue;
+    for (const { v: t } of jel) { if (t < e + 0.5) continue;
+      for (const { v: g } of jel) { if (g < t + 0.5) continue;
+        const run = (t - e) / t1 + (g - t) / t2;
+        const lo = Math.max(0.2, run - W1 / 2), hi = Math.min(1.2, run - W0 / 2); if (lo > hi) continue;
+        const k = Math.max(lo, Math.min(hi, kp));
+        // (a törés a tetőtest közepe előtt: a felső rész legalább 1 m széles)
+        if ((t - e) / t1 > W1 / 2 + k - 0.5) continue;
+        jo.push({ e, t, g, k, d: Math.abs(k - kp), n: (db.get(e) ?? 0) + (db.get(t) ?? 0) + (db.get(g) ?? 0) }); } } }
+  if (!jo.length) return null;
+  jo.sort((a, b) => b.n - a.n || a.d - b.d);
+  const r2 = (v: number) => Math.round(v * 100) / 100, x = jo[0]!;
+  return { zEresz: r2(x.e), zTores: r2(x.t), gerinc: r2(x.g), kiallas: r2(x.k) };
+}
 export interface SzintJelDb { v: number; db: number; hom: boolean }
 export function szintJelekLapokrol(lapok: { lap: Lap; homlokzat: boolean }[]): SzintJelDb[] {
   const db = new Map<number, number>(), hom = new Set<number>();

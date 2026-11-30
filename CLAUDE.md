@@ -6,3 +6,5 @@
   nem romlik, ill. az eltérések megmagyarázottak.
 - Az ELBA-csomag (`tools/elba/csomag.mjs`) változásakor az `elba` repó `teszt` ágára is (az ELBA élesére soha).
 - A minta-PDF-ek, .wwp, tanusit.xml személyes adatot tartalmaznak: a repóba csak származtatott számok kerülnek.
+- A 3D-modell a ház építésének sorrendjében épül (Balázs, 2026-11-30): **`docs/3d-felepites.md`** – új szerkezetet
+  ebben a sorrendben és módszerrel (illesztés, folytonosság-ellenőrzés) építs be.

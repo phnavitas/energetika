@@ -11,7 +11,7 @@ import type { ZartsagHiba } from '@terv/zartsag';
 /** Anyag szerinti alapszínek (ha a modell nem hoz színt): törtfehér fal, sötétebb barna tető, szürke alapozás, sötét
  *  nyílászáró-keret, még sötétebb szürke üveg / kapulap (Balázs, 2026-11-21). */
 export const ANYAG = {
-  fal: 0xf1ede4, teto: 0x744a2c, alapozas: 0x9aa0a6, padlo: 0xa3a8ad, fodem: 0xe3dfd6,
+  fal: 0xf1ede4, teto: 0x744a2c, alapozas: 0x9aa0a6, padlo: 0xa3a8ad, fodem: 0xe3dfd6, padloreteg: 0xc9b99a, szigeteles: 0xf2d16b,
   // a keret világosabb, hogy elváljon az üvegtől (Balázs, 2026-11-21: „alig választható el az üvegtől”)
   ter: 0xdcd5c6, terFutetlen: 0xd3d6d9, terKulter: 0xd6dccb, beton: 0xbcc0c5, keret: 0x7c838c, uveg: 0x22262b,
 };
@@ -22,6 +22,7 @@ export const EPULET_TIPUSOK: TipusLeiras[] = [
   { kulcs: 'fodem', nev: 'Födém', szin: ANYAG.fodem }, { kulcs: 'padlo', nev: 'Talajon fekvő lemez', szin: ANYAG.padlo },
   { kulcs: 'alapozas', nev: 'Alapozás', szin: ANYAG.alapozas }, { kulcs: 'piller', nev: 'Pillér, gerenda, koszorú', szin: ANYAG.beton },
   { kulcs: 'ter', nev: 'Helyiség padlója', szin: ANYAG.ter },
+  { kulcs: 'padloreteg', nev: 'Padlórétegek', szin: ANYAG.padloreteg }, { kulcs: 'szigeteles', nev: 'Peremszigetelés', szin: ANYAG.szigeteles },
 ];
 
 /** Az elem forrása a modellben (a hívó ebből köti a saját azonosítóihoz, színezéséhez). */
@@ -34,7 +35,7 @@ export type EpuletForras =
   | { fajta: 'koszoru'; id: string; fal: string; attika: boolean }
   | { fajta: 'gerenda' | 'piller'; id: string }
   | { fajta: 'alapozas'; id: string; pontalap: boolean }
-  | { fajta: 'fodem'; id: string; burok?: string; alatt: string | null };
+  | { fajta: 'fodem'; id: string; burok?: string; alatt: string | null; resz?: 'padlo' | 'perem' };
 
 export interface EpuletElemOpc {
   /** Minden födém (a közbensők is, rétegrend nélkül is) – az ELBA-nak kell, a Navitherm csak a hőburokét mutatja. */
@@ -344,11 +345,28 @@ export function epuletElemek(modell: EpuletModell, opc: EpuletElemOpc = {}): Ele
     // a magastető alatti legfelső födém padlásfödém (nem tető): födémként, befelé húzva (a falsíkon ne legyen barna sáv)
     const padlas = fd.burok === 'teto' && !!modell.magasteto && fd.alatt === modell.magasteto.szint;
     const tipus = fd.burok === 'teto' && !padlas ? 'teto' : fd.alatt === null ? 'padlo' : 'fodem';
+    const adat0 = { fajta: 'fodem' as const, id: fd.id, ...(fd.burok ? { burok: fd.burok } : {}), alatt: fd.alatt };
+    const lemez = (pp: [number, number][], lyukak: [number, number][][], z: number, h: number) => {
+      const sh = new THREE.Shape(pp.map(([x, y]) => new THREE.Vector2(x, y)));
+      for (const l of lyukak) if (l.length >= 3) sh.holes.push(new THREE.Path(l.map(([x, y]) => new THREE.Vector2(x, y))));
+      const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }); g.rotateX(Math.PI / 2); g.translate(0, z, 0); return g; // (z a teteje, lefelé h)
+    };
+    if (fd.szerk) {
+      // az építés sorrendjében (docs/3d-felepites.md, 10.): szerkezeti födém a bruttón, peremszigetelés a szélén,
+      // padlórétegek a nettón (a fölötte lévő szint helyiségein)
+      const pv = fd.padlo?.vastag ?? 0, zSz = fd.z - pv;
+      for (const p of fd.szerk.poligonok) if (p.length >= 3) ki.push({ id: fd.id, tipus, szint: fd.folott ?? fd.alatt, geo: lemez(p, [], zSz, fd.szerk.vastag), adat: adat0 satisfies EpuletForras });
+      if (fd.perem) fd.perem.kulso.forEach((p, i) => { if (p.length >= 3) ki.push({ id: `${fd.id}-PEREM`, tipus: 'szigeteles', szint: fd.folott ?? fd.alatt, geo: lemez(p, [fd.perem!.belso[i] ?? []], zSz, fd.szerk!.vastag), adat: { ...adat0, resz: 'perem' } satisfies EpuletForras }); });
+      if (fd.padlo) for (const t of modell.terek) {
+        if (!fd.padlo.terek.includes(t.id)) continue;
+        for (const p of t.poligonok) if (p.length >= 3) ki.push({ id: `${fd.id}-P-${t.id}`, tipus: 'padloreteg', szint: t.szint, geo: lemez(p, [], fd.z, pv), adat: { ...adat0, resz: 'padlo' } satisfies EpuletForras });
+      }
+      continue;
+    }
     for (const p0 of fd.poligonok) {
       if (p0.length < 3) continue;
       const p = padlas ? befele(p0, 0.1) : p0;
-      const g = new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))), { depth: fd.vastag, bevelEnabled: false }); g.rotateX(Math.PI / 2); g.translate(0, fd.z, 0); // (z a födém teteje, lefelé vastag)
-      ki.push({ id: fd.id, tipus, szint: fd.folott ?? fd.alatt, geo: g, adat: { fajta: 'fodem', id: fd.id, ...(fd.burok ? { burok: fd.burok } : {}), alatt: fd.alatt } satisfies EpuletForras });
+      ki.push({ id: fd.id, tipus, szint: fd.folott ?? fd.alatt, geo: lemez(p, [], fd.z, fd.vastag), adat: adat0 satisfies EpuletForras });
     }
   }
   return ki;
