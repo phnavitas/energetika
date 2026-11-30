@@ -760,30 +760,39 @@ export function szintekKeres(sz: Szoveg[]): SzintEredmeny {
   const belso = oszlopok.filter((o) => o.some((j) => j.ertek === 0));
   const ertekek = [...new Set((belso.length ? belso.flat() : jelek).map((j) => j.ertek))].sort((a, b) => a - b);
   const belsoTiszta = ertekek.filter((v) => v === 0 || !kulsoErtekek.has(v) || !belso.length);
-  const padlo: number[] = []; const bm: number[] = [];
-  let f = belsoTiszta.includes(0) ? 0 : belsoTiszta[0]!;
-  for (let k = 0; k < 6; k++) {
-    // födém alsó síkja: a függőleges méretszámmal igazolt magasság, ill. amely fölött 15–80 cm-en belül újabb szint (födém teteje) van
-    const legfelso = Math.max(...jelek.map((j) => j.ertek));
-    // a belmagasság méretszámát a metszeten helyiségenként, többször is kiírják: a gyakoribb méretszám erősebb jelölt
-    const db = (c: number) => fuggoMeretek.filter((m) => Math.abs(m - (c - f)) < 0.015).length;
-    // (a szintmagasság – a következő padlószint – nem födémalsó: ha a kétszerese is szintjel, ismétlődő emelet)
-    // (kivéve, ha a magasságot legalább két függőleges méretszám igazolja és a háromszorosa nem szintjel: az belmagasság, a
-    // kétszeresénél álló jel véletlen egyezés, pl. ereszmagasság)
-    const jelE = (v: number) => jelek.some((j) => Math.abs(j.ertek - v) < 0.02);
-    const ismetlodo = (c: number) => jelE(f + 2 * (c - f)) && !(db(c) >= 2 && !jelE(f + 3 * (c - f)));
-    // (a ±0,00 oszlopán kívüli szintjel is jelölt, ha függőleges méretszám igazolja – pl. a másik metszet-oszlop födémalsója)
-    const merettel = jelek.map((j) => j.ertek).filter((v) => !kulsoErtekek.has(v) && fuggoMeretek.some((m) => Math.abs(m - (v - f)) < 0.015));
-    const jeloltek0 = [...new Set([...belsoTiszta, ...merettel])].filter((v) => v >= f + 2.2 && v <= f + 4.2 && v < legfelso);
-    const jeloltek = jeloltek0.filter((v) => !ismetlodo(v)).length ? jeloltek0.filter((v) => !ismetlodo(v)) : jeloltek0;
-    const pont = (c: number) => 2 * db(c) + (belsoTiszta.some((v) => v > c + 0.15 && v <= c + 0.8) ? 1 : 0);
-    const c = jeloltek.sort((a, b) => pont(b) - pont(a) || (db(a) && db(b) ? b - a : a - b))[0];
-    if (c === undefined) break;
-    padlo.push(f); bm.push(Math.round((c - f) * 100) / 100);
-    const kov = belsoTiszta.find((v) => v > c && v <= c + 0.8);
-    if (kov === undefined) break;
-    f = kov;
-  }
+  // (±0,00 nélküli metszet – Tata, Baji u.: a legalacsonyabb jel az alapozás alja, −1,42: a lánc +2,10 / +5,21-re fut –: ha
+  // a legalacsonyabb jelből induló szintláncban nincs ±0,6 m-en belüli padló, pedig ilyen jel van, a lánc onnan indul –
+  // a leggyakoribb, egyenlőségnél a 0-hoz legközelebbi jelből. A pince – Malom, −3,54 → −0,35 – így megmarad.)
+  const gyak = (v: number) => jelek.filter((j) => Math.abs(j.ertek - v) < 0.005).length;
+  const kozel0 = belsoTiszta.filter((v) => v >= -0.6 && v <= 0.6).sort((a, b) => gyak(b) - gyak(a) || Math.abs(a) - Math.abs(b));
+  const lanc = (f0: number) => {
+    const padlo: number[] = [], bm: number[] = []; let f = f0;
+    for (let k = 0; k < 6; k++) {
+      // födém alsó síkja: a függőleges méretszámmal igazolt magasság, ill. amely fölött 15–80 cm-en belül újabb szint (födém teteje) van
+      const legfelso = Math.max(...jelek.map((j) => j.ertek));
+      // a belmagasság méretszámát a metszeten helyiségenként, többször is kiírják: a gyakoribb méretszám erősebb jelölt
+      const db = (c: number) => fuggoMeretek.filter((m) => Math.abs(m - (c - f)) < 0.015).length;
+      // (a szintmagasság – a következő padlószint – nem födémalsó: ha a kétszerese is szintjel, ismétlődő emelet)
+      // (kivéve, ha a magasságot legalább két függőleges méretszám igazolja és a háromszorosa nem szintjel: az belmagasság, a
+      // kétszeresénél álló jel véletlen egyezés, pl. ereszmagasság)
+      const jelE = (v: number) => jelek.some((j) => Math.abs(j.ertek - v) < 0.02);
+      const ismetlodo = (c: number) => jelE(f + 2 * (c - f)) && !(db(c) >= 2 && !jelE(f + 3 * (c - f)));
+      // (a ±0,00 oszlopán kívüli szintjel is jelölt, ha függőleges méretszám igazolja – pl. a másik metszet-oszlop födémalsója)
+      const merettel = jelek.map((j) => j.ertek).filter((v) => !kulsoErtekek.has(v) && fuggoMeretek.some((m) => Math.abs(m - (v - f)) < 0.015));
+      const jeloltek0 = [...new Set([...belsoTiszta, ...merettel])].filter((v) => v >= f + 2.2 && v <= f + 4.2 && v < legfelso);
+      const jeloltek = jeloltek0.filter((v) => !ismetlodo(v)).length ? jeloltek0.filter((v) => !ismetlodo(v)) : jeloltek0;
+      const pont = (c: number) => 2 * db(c) + (belsoTiszta.some((v) => v > c + 0.15 && v <= c + 0.8) ? 1 : 0);
+      const c = jeloltek.sort((a, b) => pont(b) - pont(a) || (db(a) && db(b) ? b - a : a - b))[0];
+      if (c === undefined) break;
+      padlo.push(f); bm.push(Math.round((c - f) * 100) / 100);
+      const kov = belsoTiszta.find((v) => v > c && v <= c + 0.8);
+      if (kov === undefined) break;
+      f = kov;
+    }
+    return { padlo, bm };
+  };
+  let { padlo, bm } = lanc(belsoTiszta.includes(0) ? 0 : belsoTiszta[0]!);
+  if (!belsoTiszta.includes(0) && kozel0.length && !padlo.some((v) => v >= -0.6 && v <= 0.6)) ({ padlo, bm } = lanc(kozel0[0]!));
   if (!bm.length) fig.push('A belmagasságot nem tudtam megállapítani a szintjelekből – add meg kézzel.');
   const terep = [...kulsoErtekek].filter((v) => v < 0 && v > -0.6).sort((a, b) => b - a)[0];
   const gerinc = Math.max(...jelek.map((j) => j.ertek));
