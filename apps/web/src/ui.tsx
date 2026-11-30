@@ -96,13 +96,18 @@ export function Szam(p: { ertek: number | undefined; valt: (v: number) => void; 
   return p.egyseg ? <div class="egyseg">{input}<em class={eredm ? 'kif-eredmeny' : undefined} aria-live="polite">{eredm ? `${eredm} ${p.egyseg}` : p.egyseg}</em></div> : input;
 }
 
-export function Valaszto<T extends string>(p: { ertek: T | undefined; valt: (v: T) => void; opciok: readonly { ertek: T; nev: string }[]; ures?: string; cimke?: string }) {
-  return (
-    <select aria-label={p.cimke} title={p.opciok.find((o) => o.ertek === p.ertek)?.nev} onChange={(e) => p.valt((e.target as HTMLSelectElement).value as T)}>
+export function Valaszto<T extends string>(p: { ertek: T | undefined; valt: (v: T) => void; opciok: readonly { ertek: T; nev: string }[]; ures?: string; cimke?: string;
+  /** A kiválasztott név tördelve, több sorban is teljesen látszik (a natív lista ugyanúgy nyílik) – hosszú nevekhez (rétegrend). */
+  tobbsoros?: boolean }) {
+  const nev = p.opciok.find((o) => o.ertek === p.ertek)?.nev;
+  const sel = (
+    <select aria-label={p.cimke} title={nev} onChange={(e) => p.valt((e.target as HTMLSelectElement).value as T)}>
       {p.ures !== undefined && <option value="" selected={!p.ertek}>{p.ures}</option>}
       {p.opciok.map((o) => <option value={o.ertek} selected={o.ertek === p.ertek}>{o.nev}</option>)}
     </select>
   );
+  if (!p.tobbsoros) return sel;
+  return <span class="tobbsoros-valaszto"><span class="tv-szoveg" aria-hidden="true">{nev ?? p.ures ?? ''}</span>{sel}</span>;
 }
 
 export const sz = (x: number | undefined | null, tizedes = 2) =>
