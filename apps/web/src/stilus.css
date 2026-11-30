@@ -523,3 +523,11 @@ details.osszecsukhato[open] > summary { margin-bottom: 4px; }
 .tervek-nezo { min-width: 0; }
 .tervek-pdf { width: 100%; height: min(72vh, 900px); border: 1px solid var(--vonal); border-radius: var(--r-kicsi); background: #fff; }
 @media (max-width: 760px) { .tervek-test { grid-template-columns: 1fr; } .tervek-lista { max-height: 30vh; } }
+
+/* Számmező kifejezéssel (+ − × ÷): szerkesztés közben az eredmény a mértékegység helyén; kilépés után az eredmény
+   látszik, a kifejezés a mező címében (szaggatott aláhúzás jelzi) */
+.egyseg em.kif-eredmeny { color: var(--hideg); font-weight: 600; }
+input.szammezo.kifejezes { text-decoration: underline dotted var(--tus-3); text-underline-offset: 3px; }
+.levonas-jel { margin: 8px 0 6px; padding: 6px 10px; border-left: 3px solid var(--hideg); background: var(--kijelolt); font-size: 13.5px; }
+.nowrap { white-space: nowrap; }
+.tabla td.t-taj select { width: 6.5ch; min-width: 6.5ch; }

@@ -78,17 +78,21 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
         <p class="halk">Bruttó felületet adj meg közvetlenül, vagy határoló hossz × magasság alapján (alapérték az átlagos belmagasság; a hossz a helyiségeknél megadott külső falhosszakból is átvehető). A hozzá rendelt nyílászárókat a program levonja. A sorok a fogantyúval áthúzhatók. A csatlakozási hőhidakat a 6.1. táblázat χ tényezője veszi figyelembe.</p>
         {p.hohidMod === 'psi' && <div class="figyelmeztetes" style="margin-top:8px">Részletes hőhíd-módszer van beállítva (Hőhidak lépés): a felületek χ értéke most nem számít, helyette a csomópontok Ψ·l tagjai.</div>}
         {p.hohidMod === 'vegyes' && p.feluletek.some((f) => f.chiPsi) && <div class="figyelmeztetes" style="margin-top:8px">Vegyes hőhíd-módszer (Hőhidak lépés): a „Ψ·l” jelölésű felületeken a χ nem számít, a többin igen.</div>}
+        <p class="levonas-jel"><strong>A méretnél a bruttó felületet add meg, a nyílászárókkal együtt.</strong> A falhoz rendelt nyílászárókat (a Nyílászárók táblázat „Falban” oszlopa) a program levonja: <span class="nowrap">bruttó − nyílászárók = nettó</span>, a számításba a nettó kerül.</p>
         <div class="tabla-gorgeto">
           <table class="tabla">
             {/* (soronként egy vonalban: minden beviteli mező a saját oszlopában – a számított bruttó, a helyiségekből
                 átvehető hossz és a talaj mélysége is külön oszlop / ugyanabban a sorban; Balázs, 2026-11-30) */}
-            <thead><tr><th aria-label="Sorrend"></th><th>Megnevezés</th><th>Rétegrend</th><th>Határoló tér</th><th title="Felület közvetlenül, vagy hossz × magasság">Méret</th>{opak.some((f) => f.meret) && <th class="szam" title="A helyiségeknél megadott külső falhosszak összege ennél a rétegrendnél – kattintásra átveszi">Helyiségekből</th>}<th class="szam">Bruttó</th><th class="szam">Nettó</th><th>Hőhidasság</th></tr></thead>
+            <thead><tr><th aria-label="Sorrend"></th><th>Megnevezés</th><th>Rétegrend</th><th>Határoló tér</th><th title="Függőleges szerkezetnél az égtáj, amerre a felület néz; vízszintes / talajjal érintkező szerkezetnél üres">Tájolás</th><th title="A bruttó felület (a nyílászárókkal együtt): közvetlenül, vagy hossz × magasság">Méret (bruttó, nyílásokkal)</th>{opak.some((f) => f.meret) && <th class="szam" title="A helyiségeknél megadott külső falhosszak összege ennél a rétegrendnél – kattintásra átveszi">Helyiségekből</th>}<th class="szam">Bruttó</th><th class="szam" title="A felülethez rendelt nyílászárók (a Nyílászárók táblázat „Falban” oszlopa) – a program levonja a bruttóból">− Nyílászárók</th><th class="szam" title="A számításba kerülő felület: bruttó − nyílászárók">= Nettó</th><th>Hőhidasság</th></tr></thead>
             <tbody>
               {opak.map((f) => {
                 const r = p.retegrendek.find((x) => x.id === f.retegrendId);
                 const chiOpciok = CHI_VALASZTEK.filter((c) => !r || c.szerep === r.szerep || (r.szerep === 'teto' && c.szerep === 'teto'));
                 const hH = falhosszHelyisegekbol(p, f.retegrendId);
                 const chiNem = !!p.hohidMod && p.hohidMod !== 'chi' && chiErvenyes(p, f) === 0 && (f.chi ?? 0) > 0;
+                const nyFal = p.feluletek.filter((x) => x.fajta === 'nyilaszaro' && x.szuloId === f.id);
+                const nyDb = nyFal.reduce((a, x) => a + (x.darab ?? 1), 0), nyA = nyFal.reduce((a, x) => a + feluletNettoA(p, x), 0);
+                const netto = feluletNettoA(p, f);
                 return (
                   <tr {...huzasProps('opak', f.id, athelyez)}>
                     <td style="white-space:nowrap"><Fogantyu cimke={f.nev} fel={() => lep(f.id, -1)} le={() => lep(f.id, 1)} /><button class="sor-torol" title="Törlés" aria-label={`${f.nev} törlése`} onClick={() => torol(f.id)}>✕</button></td>
@@ -106,6 +110,13 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                         {f.talajFal && <span title="Mélység a terepszinttől"><Szam cimke="Mélység a terepszinttől" ertek={f.talajFal.z} egyseg="m" valt={(v) => fv(f.id, (x) => { x.talajFal = { z: Math.max(0.5, v) }; if (x.meret) { x.meret.magassag = Math.max(0.5, v); x.A = Math.round(x.meret.hossz * x.meret.magassag * 100) / 100; } })} /></span>}
                       </div>
                     </td>
+                    <td class="t-taj"><Valaszto cimke="Tájolás" ertek={f.tajolas ?? undefined} ures="–" opciok={TAJOLASOK} valt={(v) => modosit((q) => {
+                      const x = q.feluletek.find((y) => y.id === f.id)!; const regi = x.tajolas ?? null; const uj = (v || null) as typeof x.tajolas;
+                      x.tajolas = uj;
+                      // a névben lévő égtáj (pl. „Homlokzati fal – D”) és a falban lévő, vele egy irányba néző nyílászárók követik
+                      if (regi && uj && x.nev.endsWith(` – ${regi}`)) x.nev = `${x.nev.slice(0, -regi.length)}${uj}`;
+                      for (const n of q.feluletek) if (n.fajta === 'nyilaszaro' && n.szuloId === x.id && (n.tajolas ?? null) === regi) { n.tajolas = uj; delete n.tajolasTipp; }
+                    })} /></td>
                     <td class="t-meret">
                       <div class="sorban">
                         <select class="t-mod" aria-label="Felület megadása" title="Felület közvetlenül, vagy határoló hossz × magasság" value={f.meret ? 'meret' : 'A'} onChange={(e) => fv(f.id, (x) => {
@@ -126,7 +137,8 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                       ? <button class="link-gomb" title="A hossz átvétele a helyiségeknél megadott külső falhosszakból" onClick={() => fv(f.id, (x) => { x.meret!.hossz = falhosszHelyisegekbol(p, x.retegrendId); x.A = Math.round(x.meret!.hossz * x.meret!.magassag * 100) / 100; })}>← {sz(hH, 2)} m</button>
                       : f.meret && hH > 0 ? <span class="halkabb" title="A hossz megegyezik a helyiségekből adódóval">✓</span> : ''}</td>}
                     <td class="szam">{sz(f.A, 2)} m²</td>
-                    <td class="szam">{sz(feluletNettoA(p, f), 2)} m²</td>
+                    <td class="szam">{nyDb ? <span title={`${nyDb} db nyílászáró ebben a felületben – levonva`}>− {sz(nyA, 2)} m² <span class="halkabb">({nyDb} db)</span></span> : <span class="halkabb">–</span>}</td>
+                    <td class="szam"><strong>{sz(netto, 2)} m²</strong></td>
                     <td class="t-valaszto">
                       <div class="sorban">
                         <select aria-label="Hőhidasság" title={chiNem ? 'χ nem számít – Ψ·l a Hőhidak lépésből' : undefined} onChange={(e) => { const i = Number((e.target as HTMLSelectElement).value); fv(f.id, (x) => { x.chiKod = i; x.chi = CHI_VALASZTEK[i]!.ertek; }); }}>
@@ -142,7 +154,8 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                 );
               })}
             </tbody>
-            {opak.length > 1 && <tfoot><tr><td /><td colSpan={opak.some((f) => f.meret) ? 5 : 4}>Összesen ({opak.length} felület)</td><td class="szam">{sz(opak.reduce((s2, f) => s2 + (f.A ?? 0), 0), 2)} m²</td><td class="szam">{sz(opak.reduce((s2, f) => s2 + feluletNettoA(p, f), 0), 2)} m²</td><td /></tr></tfoot>}
+            {opak.length > 1 && (() => { const br = opak.reduce((s2, f) => s2 + (f.A ?? 0), 0), ne = opak.reduce((s2, f) => s2 + feluletNettoA(p, f), 0);
+              return <tfoot><tr><td /><td colSpan={opak.some((f) => f.meret) ? 6 : 5}>Összesen ({opak.length} felület)</td><td class="szam">{sz(br, 2)} m²</td><td class="szam">{br - ne > 0.005 ? `− ${sz(br - ne, 2)} m²` : '–'}</td><td class="szam"><strong>{sz(ne, 2)} m²</strong></td><td /></tr></tfoot>; })()}
           </table>
         </div>
         <button class="gomb" style="margin-top:12px" onClick={() => modosit((q) => {

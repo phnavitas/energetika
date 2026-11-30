@@ -36,18 +36,52 @@ export function helybenTart(el: HTMLElement, f: () => void) {
   requestAnimationFrame(() => { igazit(); requestAnimationFrame(igazit); });
 }
 
+/**
+ * Számmező kifejezése (Balázs, 2026-11-30: „lehessen kifejezést adni a számító mezőkben, négy alapművelettel”):
+ * + − × ÷ (a szorzás `*`, `x`, `×`, `·`; az osztás `/`, `:`, `÷`), zárójel, tizedesvessző vagy -pont, szóközök.
+ * Érvénytelen kifejezésre NaN. (Nem `eval` – saját, rekurzív leszálló elemző.)
+ */
+export function kifejezesErtek(t: string): number {
+  const s = t.replace(/\s+/g, '').replace(/[−–]/g, '-').replace(/[x×·*]/gi, '*').replace(/[:÷]/g, '/').replace(/,/g, '.');
+  if (!s || !/^[\d.+\-*/()]+$/.test(s)) return NaN;
+  let i = 0;
+  const szam = (): number => {
+    if (s[i] === '(') { i++; const v = osszeg(); if (s[i] !== ')') throw 0; i++; return v; }
+    if (s[i] === '-') { i++; return -szam(); }
+    if (s[i] === '+') { i++; return szam(); }
+    const m = /^\d*\.?\d+(?:e[+-]?\d+)?|^\d+\.?/i.exec(s.slice(i));
+    if (!m) throw 0; i += m[0].length; return parseFloat(m[0]);
+  };
+  const szorzat = (): number => { let v = szam(); while (s[i] === '*' || s[i] === '/') { const o = s[i++]; const w = szam(); v = o === '*' ? v * w : v / w; } return v; };
+  const osszeg = (): number => { let v = szorzat(); while (s[i] === '+' || s[i] === '-') { const o = s[i++]; const w = szorzat(); v = o === '+' ? v + w : v - w; } return v; };
+  try { const v = osszeg(); return i === s.length && Number.isFinite(v) ? v : NaN; } catch { return NaN; }
+}
+/** Van-e a szövegben művelet (nem csak egy – esetleg előjeles – szám). */
+const muveletE = (t: string) => /\d\s*[-−–+*/x×·:÷]|[()]/i.test(t.trim().replace(/^[-−–+]/, ''));
+
 export function Szam(p: { ertek: number | undefined; valt: (v: number) => void; egyseg?: string; lepes?: number; min?: number; cimke?: string; /** csak kilépéskor / Enterre ír vissza (pl. származtatott összeg) */ kilepeskor?: boolean }) {
   const [szerk, setSzerk] = useState<string | null>(null);
+  /** Az utolsó kifejezés és az eredménye: újra belekattintva a kifejezés szerkeszthető, amíg az érték nem változott máshonnan. */
+  const kif = useRef<{ t: string; v: number } | null>(null);
   const megj = p.ertek === undefined || Number.isNaN(p.ertek) ? '' : String(Number(p.ertek.toFixed(6))).replace('.', ',');
-  const ertelmez = (t: string) => parseFloat(t.replace(/\s/g, '').replace(',', '.'));
+  const ertelmez = (t: string) => kifejezesErtek(t);
   const vegleges = (t: string) => { const v = ertelmez(t); if (!Number.isNaN(v) && t !== megj) p.valt(v); };
+  const kifAktiv = kif.current && p.ertek !== undefined && Math.abs(kif.current.v - p.ertek) < 1e-9 ? kif.current.t : null;
+  const elonezet = szerk !== null && muveletE(szerk) ? ertelmez(szerk) : NaN;
   const input = (
     <input
-      type="text" inputMode="decimal" aria-label={p.cimke} class="szammezo"
+      type="text" inputMode="decimal" aria-label={p.cimke} class={`szammezo${kifAktiv && szerk === null ? ' kifejezes' : ''}`}
+      title={kifAktiv && szerk === null ? `= ${kifAktiv}` : 'Kifejezés is megadható: + − × ÷ és zárójel (pl. 3,5*2,7 − 1,2*1,5)'}
       value={szerk ?? megj}
-      onFocus={() => setSzerk(megj)}
-      onBlur={(e) => { if (p.kilepeskor) vegleges((e.target as HTMLInputElement).value); setSzerk(null); }}
-      onKeyDown={(e) => { if (p.kilepeskor && e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+      onFocus={() => setSzerk(kifAktiv ?? megj)}
+      onBlur={(e) => {
+        const t = (e.target as HTMLInputElement).value;
+        if (p.kilepeskor) vegleges(t);
+        const v = ertelmez(t);
+        kif.current = muveletE(t) && !Number.isNaN(v) ? { t, v } : null;
+        setSzerk(null);
+      }}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
       onInput={(e) => {
         const t = (e.target as HTMLInputElement).value;
         setSzerk(t);
@@ -57,7 +91,9 @@ export function Szam(p: { ertek: number | undefined; valt: (v: number) => void; 
       }}
     />
   );
-  return p.egyseg ? <div class="egyseg">{input}<em>{p.egyseg}</em></div> : input;
+  // szerkesztés közben a kifejezés eredménye a mértékegység helyén (kilépéskor a mező is az eredményt mutatja)
+  const eredm = Number.isNaN(elonezet) ? null : `= ${String(Math.round(elonezet * 1e4) / 1e4).replace('.', ',')}`;
+  return p.egyseg ? <div class="egyseg">{input}<em class={eredm ? 'kif-eredmeny' : undefined} aria-live="polite">{eredm ? `${eredm} ${p.egyseg}` : p.egyseg}</em></div> : input;
 }
 
 export function Valaszto<T extends string>(p: { ertek: T | undefined; valt: (v: T) => void; opciok: readonly { ertek: T; nev: string }[]; ures?: string; cimke?: string }) {
