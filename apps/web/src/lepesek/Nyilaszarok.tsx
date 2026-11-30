@@ -5,7 +5,7 @@ import { useTavoli, KonyvtarbaGomb } from '../fiok';
 import { nyilaszaroKonyvtarba } from '../tarolo';
 import { Mezo, Szam, Szoveg, Valaszto, sz, kov, OsszesTorles } from '../ui';
 import {
-  ujId, fuggonyfalTipus, nyilaszaroAdatok, nyilaszaroGeometria, psiTablabol, sablonbolNyilaszaro, kovetelmenyNev,
+  ujId, fuggonyfalTipus, uvegteglaTipus, nyilaszaroAdatok, nyilaszaroGeometria, psiTablabol, sablonbolNyilaszaro, kovetelmenyNev,
   type Projekt, type NyilaszaroTipus, type NyilaszaroKomponens, type NyilaszaroCsoport, nyilaszaroHibak } from '../modell';
 
 type Modosit = (fn: (p: Projekt) => void) => void;
@@ -17,6 +17,7 @@ const TIPUSOK = [
   { ertek: 'ajto', nev: 'Bejárati vagy fűtetlen tér felé nyíló ajtó' },
   { ertek: 'kapu', nev: 'Kapu' },
   { ertek: 'fuggonyfal', nev: 'Függönyfal, homlokzati üvegfal' },
+  { ertek: 'kulonleges_uvegezes', nev: 'Üvegtégla, különleges üvegezés' },
 ] as const;
 
 const REDONY_DR: Record<string, number> = { redony: epuletfizika.ARNYEKOLO_TOBBLET_ELLENALLAS[1].dR[0] };
@@ -136,6 +137,7 @@ export function NyilaszarokLepes({ p, modosit }: { p: Projekt; modosit: Modosit 
             }); setKij({ t: 'cs', id }); }}>Új csoport</button>
             <button class="gomb" onClick={() => felvesz(sablonbolNyilaszaro(NS.NYILASZARO_SABLONOK.find((s) => s.kod === 'pvc_3r')!, { id: ujId(), szelesseg: 1.2, magassag: 1.5, kovetelmenyKod: 'ablak_fa_pvc' }))}>Üres (új építésű) ablak</button>
             <button class="gomb" title="Schüco FW 50+: Uf 1,5 W/m²K, háromrétegű üvegezés Ug 0,6 – átírható" onClick={() => felvesz(fuggonyfalTipus(ujId(), 4, 2.7))}>Függönyfal (Schüco FW 50+)</button>
+            <button class="gomb" title="Különleges üvegezés (U ≤ 1,2): egyrétegű 3,0, kétrétegű 1,5 W/m²K – átírható" onClick={() => felvesz(uvegteglaTipus(ujId(), 1.0, 1.0, 1))}>Üvegtégla</button>
           </div>
           {tv && tv.konyvtar.nyilaszarok.length > 0 && (
             <Mezo cim="Irodai könyvtárból">
@@ -158,7 +160,7 @@ export function NyilaszarokLepes({ p, modosit }: { p: Projekt; modosit: Modosit 
   );
 }
 
-const ABLAK_KODOK = new Set(['ablak_fa_pvc', 'ablak_fem', 'tetosik_ablak', 'fuggonyfal']);
+const ABLAK_KODOK = new Set(['ablak_fa_pvc', 'ablak_fem', 'tetosik_ablak', 'fuggonyfal', 'kulonleges_uvegezes']);
 /** Üvegezett (ablak, erkélyajtó, tetősík ablak) típus-e – az árnyékoló ezekre értelmes. */
 export const ablakTipusE = (n: NyilaszaroTipus) => ABLAK_KODOK.has(n.kovetelmenyKod ?? '') && (n.gn ?? 0) > 0;
 
@@ -416,7 +418,9 @@ function CsoportSzerkeszto({ p, cs, modosit, mcs, kijelol, sablonCsere, torol }:
 
 function Szerkeszto({ p, n, m, torol, sablonCsere, csoportok, csoportNyit }: { p: Projekt; n: NyilaszaroTipus; m: M; torol: () => void; sablonCsere: () => void; csoportok: NyilaszaroCsoport[]; csoportNyit: (id: string) => void }) {
   const d = nyilaszaroAdatok(n);
-  const k = kovetelmenyNev(n.kovetelmenyKod);
+  // (a 0,5 m²-es vagy kisebb ablakra nincs elemi követelmény – 9/2023. ÉKM r. 1. melléklet 1.1., a sorok „> 0,5 m²”)
+  const k = kovetelmeny.alkalmazandoKovetelmeny(n.kovetelmenyKod, n.szelesseg * n.magassag);
+  const kisKiv = !k && !!kovetelmenyNev(n.kovetelmenyKod);
   const megfelel = k ? d.U <= k.Umax + 1e-9 : null;
   const minosites = k?.ertekelesiSor ? kovetelmeny.szerkezetMinosites(k.ertekelesiSor, d.U) : null;
   const komp = n.komponens;
@@ -440,7 +444,7 @@ function Szerkeszto({ p, n, m, torol, sablonCsere, csoportok, csoportNyit }: { p
       <div class="kartya ablak-osszegzes">
         <AblakAbra n={n} />
         <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:10px">
-          <div class="u-ertek"><strong>{sz(d.U, 3)}</strong><span>W/m²K {mod === 'kapcsolt' ? '(4.17, kapcsolt)' : mod === 'egyheju' ? '(4.16)' : '(teljesítménynyilatkozat)'}</span></div>
+          <div class="u-ertek"><strong>{sz(d.U, 3)}</strong><span>W/m²K {d.javitott ? '(kézzel felülírva)' : mod === 'kapcsolt' ? '(4.17, kapcsolt)' : mod === 'egyheju' ? '(4.16)' : '(teljesítménynyilatkozat)'}</span></div>
           <dl class="mutatok">
             <dt>Felület / üvegezett felület</dt><dd>{sz(d.A, 2)} / {sz(d.Au, 2)} m²</dd>
             {n.arnyekolo && <><dt>Fűtési U árnyékolóval (4.18)</dt><dd>{sz(d.UFutes, 3)} W/m²K</dd></>}
@@ -449,6 +453,11 @@ function Szerkeszto({ p, n, m, torol, sablonCsere, csoportok, csoportNyit }: { p
           </dl>
           <div style="display:flex;flex-direction:column;gap:4px">
             {k && <span class={`jel ${megfelel ? 'jo' : 'rossz'}`}>{megfelel ? 'Megfelel' : 'Nem felel meg'}: U ≤ {kov(k.Umax)} W/m²K</span>}
+            {kisKiv && <span class="halkabb">0,5 m² vagy kisebb: nincs elemi U-követelmény (9/2023. ÉKM r. 1. melléklet 1.1. – a sor „&gt; 0,5 m²”)</span>}
+            {/* Uw kézi felülírása – minden nyílászárón (Balázs, 2026-11-30); a komponensekből számolt helyett ez számít */}
+            {komp && <label class="jelolo" title="Pl. a gyártói teljesítménynyilatkozat szerinti Uw – a jegyzőkönyv jelöli"><input type="checkbox" checked={n.uwJavitott !== undefined} onChange={(e) => m((x) => { if ((e.target as HTMLInputElement).checked) x.uwJavitott = Math.round((d.Uegy ?? d.U) * 100) / 100; else delete x.uwJavitott; })} /> Uw kézi felülírása</label>}
+            {komp && n.uwJavitott !== undefined && <Mezo cim="Uw (kézi)"><Szam ertek={n.uwJavitott} egyseg="W/m²K" valt={(v) => m((x) => { x.uwJavitott = v; })} /></Mezo>}
+            {n.uvegtegla && <Mezo cim="Üvegtégla"><Valaszto ertek={String(n.uvegtegla)} valt={(v) => m((x) => { const t = uvegteglaTipus(x.id, x.szelesseg, x.magassag, v === '2' ? 2 : 1); x.uvegtegla = t.uvegtegla; x.uwKezi = t.uwKezi; x.gn = t.gn; x.nev = t.nev; })} opciok={[{ ertek: '1', nev: 'Egyrétegű – U 3,0 W/m²K' }, { ertek: '2', nev: 'Kétrétegű – U 1,5 W/m²K' }]} /></Mezo>}
             {minosites && <span class="halkabb">Minősítés: {({ kivalo: 'kiváló', jo: 'jó', kozepes: 'közepes', gyenge: 'gyenge', rossz: 'rossz' } as const)[minosites]}</span>}
           </div>
         </div>

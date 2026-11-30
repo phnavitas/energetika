@@ -6,7 +6,7 @@
  */
 import type { Lap } from './kinyeres';
 import type { TervNyilas } from './nyilaszarok';
-import { homlokzatCimek, keretek, vonalIndex, type HomlokzatKeret } from './homlokzat';
+import { homlokzatCimek, keretek, uvegteglaMezok, vonalIndex, type HomlokzatKeret } from './homlokzat';
 import { nezetLyukak } from './homlokzatProfil';
 
 /** Szélességtűrés az illesztésnél: az alaprajzi falnyílás és a homlokzati tok mérete eltérhet (tokbeépítés, takarás). */
@@ -24,7 +24,10 @@ export function homlokzatRajzok(lap: Lap, tartalekM?: number): HomlokzatRajz[] {
   // a rajzcím a rajz alatt vagy fölött áll (lapon belül egységesen): mindkét elrendezéssel hozzárendeljük a kereteket
   // a legközelebbi címhez, és az a változat érvényes, amelyben a keretek összesen közelebb esnek a címükhöz
   // a vonalas keretek mellé a falkitöltés téglalap alakú lyukai (kitöltéssel rajzolt homlokzat), ha nem fedik egymást
-  const kk0 = keretek(ix);
+  // (az üvegtéglás nyílás: a hálóját átfedő keret üvegtéglás, átfedő keret híján a háló maga a keret)
+  const uvt = uvegteglaMezok(ix);
+  const kk00 = keretek(ix).map((k) => (uvt.some((u) => Math.min(u.x1, k.x1) - Math.max(u.x0, k.x0) > 0.6 * (k.x1 - k.x0) && Math.min(u.y1, k.y1) - Math.max(u.y0, k.y0) > 0.6 * (k.y1 - k.y0)) ? { ...k, uvegtegla: true as const } : k));
+  const kk0 = [...kk00, ...uvt.filter((u) => !kk00.some((k) => Math.min(u.x1, k.x1) - Math.max(u.x0, k.x0) > 0.6 * (u.x1 - u.x0) && Math.min(u.y1, k.y1) - Math.max(u.y0, k.y0) > 0.6 * (u.y1 - u.y0)))];
   const fed = (a: HomlokzatKeret, b: HomlokzatKeret) => { const ix0 = Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)), iy0 = Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)); return ix0 * iy0 > 0.3 * Math.min((a.x1 - a.x0) * (a.y1 - a.y0), (b.x1 - b.x0) * (b.y1 - b.y0)); };
   const kk = [...kk0, ...nezetLyukak(lap, ix.mPerPt).filter((l) => !kk0.some((k) => fed(k, l)))];
   const rendel = (alatta: boolean) => {
@@ -141,6 +144,30 @@ export function homlokzatElteresek(nyilasok: TervNyilas[], mPerPt: number, eszak
         const k = [...ott].sort((a, b) => Math.abs(a.szel - n.szel) + Math.abs(a.mag - n.mag) - Math.abs(b.szel - n.szel) - Math.abs(b.mag - n.mag))[0]!;
         ki.set(n, { szel: Math.round(k.szel * 100) / 100, mag: Math.round(k.mag * 100) / 100 });
       }
+    }
+  }
+  return ki;
+}
+
+/**
+ * Az üvegtéglás nyílások (a homlokzati keret hálós – uvegteglaMezok): a homlokzati rajz illesztése után (homlokzatEltolas)
+ * a nyílás helyén (± 0,4 m) álló, vele azonos szélességű (± 20 cm) üvegtéglás keret. Több szint keretei egymás felett:
+ * a lap szintjének sorszáma szerinti (mint a mért magasságnál), ha a szintek száma annyi.
+ */
+export function homlokzatUvegteglak(nyilasok: TervNyilas[], mPerPt: number, eszakSzog: number, rajzok: HomlokzatRajz[], szint = 0, szintDb = 1): Set<TervNyilas> {
+  const ki = new Set<TervNyilas>();
+  if (!rajzok.some((r) => r.keretek.some((k) => k.uvegtegla))) return ki;
+  const kulso = nyilasok.filter((n) => n.kulso && n.irany !== null && n.fajta !== 'falfulke');
+  const s = (n: TervNyilas) => { const t = n.irany! * Math.PI / 180; return (-Math.cos(t) * n.x - Math.sin(t) * n.y) * mPerPt; };
+  for (const rz of rajzok) {
+    if (!rz.keretek.some((k) => k.uvegtegla)) continue;
+    const il = homlokzatEltolas(rz, kulso, mPerPt, eszakSzog); if (!il) continue;
+    const e = (k: HomlokzatKeret) => (k.x0 + k.x1) / 2 * rz.mPerPt;
+    for (const n of kulso.filter((q) => q.irany === il.ir)) {
+      const ott = rz.keretek.filter((k) => Math.abs(e(k) - (s(n) + il.o)) <= 0.4 && Math.abs(k.szel - n.szel) <= SZT).sort((a, b) => b.y1 - a.y1);
+      if (!ott.length) continue;
+      const k = ott.length === szintDb ? ott[szint]! : ott.length === 1 ? ott[0]! : null;
+      if (k?.uvegtegla) ki.add(n);
     }
   }
   return ki;

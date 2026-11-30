@@ -19,7 +19,7 @@ import { tervAtvesz, type AtvettNyilas, type AtvettHelyiseg } from '../terv/atve
 import { poliRajzol, type Raszter, type FalSzakasz } from '@terv/raszter';
 import { MintaLakasok } from './MintaLakasok';
 import { Burok3D, modellOsszesites, tetoGeo, type Burok3DSzint } from './Burok3D';
-import { homlokzatRajzok, mertMagassagok, eszakHomlokzatbol, tetoAblakokHomlokzatrol, oromSzelessegek, type HomlokzatRajz, type MertMagassag } from '@terv/homlokzatIllesztes';
+import { homlokzatRajzok, mertMagassagok, homlokzatUvegteglak, eszakHomlokzatbol, tetoAblakokHomlokzatrol, oromSzelessegek, type HomlokzatRajz, type MertMagassag } from '@terv/homlokzatIllesztes';
 import { nezetOszlopok } from '@terv/homlokzatProfil';
 import { Epulet3D } from './Epulet3D';
 import { zartsagEllenoriz } from '@terv/zartsag';
@@ -964,7 +964,10 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
     // eltérő belmagasságú épületrészek (csarnok + fejépület): a helyiség falai és térfogata a metszet szerinti belmagassággal
     const szm = tetoterLap ? null : szobaMagassag(lapIndex(a), a);
     const falMag2 = szm ? (sg: FalSzakasz, x: number) => falMag?.(sg, x) ?? szm.magassag.get(x) ?? null : falMag;
-    const { helyisegek: hs, nyilasok: ny0, ri: riL } = atvetelReszek(a, k, mert, falMag2, !tetoterLap);
+    // üvegtéglás nyílások: a homlokzat hálós osztású kerete szerint
+    let uvt: Set<TervNyilas> | undefined;
+    try { uvt = a.e.mPerPt && homlokzatLapok.length ? homlokzatUvegteglak(a.nyilasok, a.e.mPerPt, o.eszak, homlokzatRajzTar(homlokzatLapok.map(({ l }) => l.lap), a.e.meretarany), Math.max(0, szintSor.indexOf(o.szintek[0] ?? 'F')), szintSor.length) : undefined; } catch { uvt = undefined; }
+    const { helyisegek: hs, nyilasok: ny0, ri: riL } = atvetelReszek(a, k, mert, falMag2, !tetoterLap, uvt);
     if (szm) {
       hs.forEach((h, j) => { const v = szm.magassag.get(riL[j]!); if (v === undefined) return; h.belmagassag = v; for (const f of h.falak) if (f.magassag === undefined) f.magassag = v; });
       const cs = [...new Set(szm.magassag.values())].sort((x, y) => x - y);

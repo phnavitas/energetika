@@ -8,7 +8,7 @@ import { napelemTermeles } from './tablak/gepeszet.js';
 import type { Energiahordozo, Sulyozo } from './tablak/sulyozo.js';
 import { indikatorok, type Indikatorok } from './indikatorok.js';
 import {
-  U_KOVETELMENYEK, qmMaxKozelNulla, qmMaxFelujitas, KOZEL_NULLA_LAKO, REFERENCIA_LAKO, EnrenMaxFelujitasLako,
+  U_KOVETELMENYEK, alkalmazandoKovetelmeny, qmMaxKozelNulla, qmMaxFelujitas, KOZEL_NULLA_LAKO, REFERENCIA_LAKO, EnrenMaxFelujitasLako,
   besorolas, szerkezetMinosites, rendszerMinosites, NYARI_HOVEDELEM, type Minosites,
 } from './tablak/kovetelmeny.js';
 import { F_UVEGEZES_BEESESI } from './tablak/epuletfizika.js';
@@ -309,11 +309,13 @@ export function epuletSzamitas(b: EpuletBemenet, opciok?: SzamitasiOpciok): Epul
   for (const z of b.zonak) for (const e of z.elemek) {
     if (e.tipus === 'vonal' || e.tipus === 'pont') continue;
     const kod = e.kovetelmenyKod ?? null;
-    const k = kod ? U_KOVETELMENYEK.find((x) => x.kod === kod) : undefined;
+    // (a 0,5 m²-es vagy kisebb ablakra nincs elemi követelmény – a minősítés a 4. melléklet szerint marad)
+    const kMinden = kod ? U_KOVETELMENYEK.find((x) => x.kod === kod) : undefined;
+    const k = e.tipus === 'nyilaszaro' ? alkalmazandoKovetelmeny(kod, e.A / (e.darab || 1)) : kMinden;
     const U = e.tipus === 'talaj' ? (e.UElemi ?? e.UT) : e.tipus === 'opak' ? e.U * (1 + e.chi) : e.U;
     const Uelemi = e.tipus === 'opak' ? e.U : U; // elemi követelmény: rétegtervi U (hőhíd nélkül)
     let minosites: Minosites | null = null;
-    if (k?.ertekelesiSor) minosites = szerkezetMinosites(k.ertekelesiSor, U);
+    if (kMinden?.ertekelesiSor) minosites = szerkezetMinosites(kMinden.ertekelesiSor, U);
     else if (k) {
       // A 4. melléklet nem ad sort (pl. ajtó): a követelményhez mérjük – a WinWatt így minősítette az 1,4 W/m²K-es ajtót „jó”-nak. Ellenőrizendő.
       minosites = U <= k.Umax ? 'jo' : 'kozepes';

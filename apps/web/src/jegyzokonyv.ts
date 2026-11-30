@@ -230,17 +230,19 @@ export async function jegyzokonyvPdf(p: Projekt, e: EpuletEredmeny, atal: Atalak
   tartalom.push(cim('Nyílászárók (2. függ. 4.16–4.18 képlet)', 2));
   tartalom.push(tabla(['Típus', 'Méret [cm]', 'Aü / Ak [m²]', 'lkü [m]', 'Ug / Uk', 'Ψ', 'g', 'U [W/m²K]', 'Umax'], p.nyilaszarok.map((n) => {
     const d = nyilaszaroAdatok(n);
-    const kn = kovetelmenyNev(n.kovetelmenyKod);
+    // (0,5 m²-es vagy kisebb ablakra nincs elemi követelmény – 9/2023. ÉKM r. 1. melléklet 1.1.)
+    const kn = kovetelmeny.alkalmazandoKovetelmeny(n.kovetelmenyKod, n.szelesseg * n.magassag);
+    const kisKiv = !kn && !!kovetelmenyNev(n.kovetelmenyKod);
     let geo: ReturnType<typeof nyilaszaroGeometria> | null = null;
     try { geo = n.komponens ? nyilaszaroGeometria(n) : null; } catch { /* */ }
     const k2 = n.komponens;
     return [
-      { text: [n.nev, k2?.kapcsoltResMm ? { text: ` (kapcsolt, ${k2.kapcsoltResMm} mm)`, color: SZIN.halk } : !k2 ? { text: ' (gyártói Uw)', color: SZIN.halk } : ''] },
+      { text: [n.nev, k2?.kapcsoltResMm ? { text: ` (kapcsolt, ${k2.kapcsoltResMm} mm)`, color: SZIN.halk } : !k2 ? { text: ' (gyártói Uw)', color: SZIN.halk } : '', d.javitott ? { text: ' (Uw kézzel felülírva)', color: SZIN.halk } : ''] },
       `${f(n.szelesseg * 100, 0)} × ${f(n.magassag * 100, 0)}`,
       geo ? `${f(geo.Aü, 2)} / ${f(geo.Ak, 2)}` : `${f(d.Au, 2)} / ${f(d.A - d.Au, 2)}`,
       geo ? f(geo.lkü + (geo.lmü ?? 0), 2) : '–',
       k2 ? `${f(k2.Ug, 1)} / ${f(k2.Uk, 1)}` : '–',
-      k2 ? f(k2.psi, 3) : '–', f(n.gn), { text: f(d.U, 3), bold: true, alignment: 'right' }, kn ? f(kn.Umax, 2) : '–',
+      k2 ? f(k2.psi, 3) : '–', f(n.gn), { text: f(d.U, 3), bold: true, alignment: 'right' }, kn ? f(kn.Umax, 2) : kisKiv ? '≤ 0,5 m²: –' : '–',
     ];
   }), ['*', 48, 52, 32, 40, 30, 26, 40, 30], [1, 2, 3, 4, 5, 6, 7, 8]));
   tartalom.push(megj('Uw = (Aü·Uü + Ak·Uk + lkü·Ψkü + lmü·Ψmü) / A; kapcsolt szárnyú ablaknál 1/U = 1/U₁ − Rsi + Rl − Rse + 1/U₂ (4.17). Társított árnyékolóval a fűtési U a 4.18 képlet szerint.'));

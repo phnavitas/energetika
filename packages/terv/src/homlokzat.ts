@@ -187,7 +187,49 @@ export function vonalIndex(lap: Lap, tartalekM?: number): VonalIndex | null {
   return { mPerPt, fugg, vizsz };
 }
 
-export interface HomlokzatKeret { x0: number; x1: number; y0: number; y1: number; szel: number; mag: number; takart: boolean }
+export interface HomlokzatKeret { x0: number; x1: number; y0: number; y1: number; szel: number; mag: number; takart: boolean;
+  /** Üvegtégla: a nyílást sűrű, szabályos, négyzetes (15–33 cm-es) háló tölti ki (uvegteglaMezok). */
+  uvegtegla?: true }
+
+/**
+ * ÜVEGTÉGLA a vonalas homlokzaton (Balázs, 2026-11-30: „Homlokzatról fel lehessen ismerni a hálós osztásból, melyik ablak
+ * üvegtéglás”): azonos hosszú (azonos alsó és felső végű) függőlegesek legalább 4 tagú, szabályos (15–33 cm-es, ± 20 %)
+ * közű sora, és ugyanazon a szélességen végigfutó vízszintesek ugyanilyen sora, közel azonos (négyzetes, ± 25 %)
+ * osztással, legalább 3 × 3 mezővel. A mező 0,4–4 m széles és magas. (A nagyobb osztás ablakosztó, a futósoros –
+ * nem végigfutó függőlegesű – téglarajz és a homlokzati burkolat hálója a méret- és végigfutás-feltételen kiesik.)
+ */
+export function uvegteglaMezok(ix: VonalIndex): HomlokzatKeret[] {
+  const { mPerPt, fugg, vizsz } = ix;
+  const tol = 0.03 / mPerPt, ki: HomlokzatKeret[] = [];
+  // (a dupla vonallal rajzolt fuga: a 4 cm-en belüli párhuzamosok egynek számítanak)
+  const egyedi = (xs: number[]) => { const o: number[] = []; for (const x of [...xs].sort((a, b) => a - b)) if (!o.length || x - o[o.length - 1]! > 0.04 / mPerPt) o.push(x); return o; };
+  const szabalyos = (xs: number[]): { db: number; s: number; a: number; b: number } | null => {
+    // a leghosszabb szabályos közű szakasz (≥ 4 vonal)
+    let leg: { db: number; s: number; a: number; b: number } | null = null;
+    for (let i = 0; i + 3 < xs.length; i++) {
+      const s0 = (xs[i + 1]! - xs[i]!) * mPerPt; if (s0 < 0.15 || s0 > 0.33) continue;
+      let j = i + 1; while (j + 1 < xs.length && Math.abs((xs[j + 1]! - xs[j]!) * mPerPt - s0) <= 0.2 * s0) j++;
+      if (j - i + 1 >= 4 && (!leg || j - i + 1 > leg.db)) leg = { db: j - i + 1, s: s0, a: xs[i]!, b: xs[j]! };
+    }
+    return leg;
+  };
+  // függőlegesek csoportja azonos végekkel
+  const csop = new Map<string, number[]>();
+  for (const F of fugg) { const L = (F.b - F.a) * mPerPt; if (L < 0.4 || L > 4) continue; const k = `${Math.round(F.a / tol)}|${Math.round(F.b / tol)}`; const l = csop.get(k) ?? []; l.push(F.x); csop.set(k, l); }
+  for (const [k, xs0] of csop) {
+    const [ka, kb] = k.split('|').map(Number) as [number, number];
+    const ya = ka * tol, yb = kb * tol;
+    const v = szabalyos(egyedi(xs0)); if (!v) continue;
+    const W = (v.b - v.a) * mPerPt; if (W < 0.4 || W > 4) continue;
+    // a vízszintesek: a függőleges sor teljes szélességén végigfutók, a magasságon belül
+    const ys = egyedi(vizsz.filter((H) => H.y >= ya - tol && H.y <= yb + tol && H.a <= v.a + tol && H.b >= v.b - tol).map((H) => H.y));
+    const h = szabalyos(ys); if (!h || Math.abs(h.s - v.s) > 0.25 * v.s) continue;
+    if (v.db < 4 || h.db < 4) continue;
+    const y0 = Math.min(ya, h.a), y1 = Math.max(yb, h.b), mag = (y1 - y0) * mPerPt; if (mag < 0.4 || mag > 4) continue;
+    ki.push({ x0: v.a, x1: v.b, y0, y1, szel: Math.round(W * 100) / 100, mag: Math.round(mag * 100) / 100, takart: false, uvegtegla: true });
+  }
+  return ki;
+}
 
 /**
  * Nyílászárókeretek a vonalas homlokzaton: egy vízszintes (a tok felső éle), amelynek mindkét végénél egy onnan lefelé

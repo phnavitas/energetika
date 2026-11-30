@@ -435,7 +435,7 @@ export function burokNyilasokPt(al: AlaprajzFeldolgozas, k: Kijeloles, b: Poligo
 }
 
 /** Egy alaprajz átvehető helyiségei (külső falakkal) és nyílászárói a kijelölés szerint. */
-export function atvetelReszek(al: AlaprajzFeldolgozas, k: Kijeloles, mert?: Map<TervNyilas, MertMagassag>, falMag?: (s: FalSzakasz, ri: number) => number | null, burokFal = true): { helyisegek: AtvettHelyiseg[]; nyilasok: AtvettNyilas[]; ri: number[] } {
+export function atvetelReszek(al: AlaprajzFeldolgozas, k: Kijeloles, mert?: Map<TervNyilas, MertMagassag>, falMag?: (s: FalSzakasz, ri: number) => number | null, burokFal = true, uvt?: ReadonlySet<TervNyilas>): { helyisegek: AtvettHelyiseg[]; nyilasok: AtvettNyilas[]; ri: number[] } {
   const hs = al.e.helyisegek;
   const egysegben = (i: number) => !al.e.egysegek.length || !hs[i]!.egyseg || k.egysegek.has(hs[i]!.egyseg!);
   const valasztott = hs.map((h, i) => egysegben(i) && !h.kulter && !k.kizartH.has(i) && !k.kulterH?.has(i));
@@ -473,7 +473,7 @@ export function atvetelReszek(al: AlaprajzFeldolgozas, k: Kijeloles, mert?: Map<
     .map(({ n, hi }): AtvettNyilas => {
       // méretfelirat nélküli nyílás: a magasság a homlokzatról (vagy becsült); padlóig érő → erkélyajtó
       const m = n.mert ? mert?.get(n) ?? { mag: n.szel >= 1.6 ? 2.4 : 1.5 } : null;
-      const tp = n.iranyTipp ? { iranyTipp: true } : {};
+      const tp = { ...(n.iranyTipp ? { iranyTipp: true } : {}), ...(uvt?.has(n) ? { uvegtegla: true } : {}) };
       if (m) return { fajta: m.mag >= 2 ? 'erkelyajto' : 'ablak', szel: n.szel, mag: m.mag, pm: m.mag >= 2 ? 0 : 0.9, helyiseg: index.get(hi)!, irany: n.irany!, ...tp };
       return { fajta: n.fajta as AtvettNyilas['fajta'], szel: n.szel, mag: n.mag, pm: n.pm, helyiseg: index.get(hi)!, irany: n.irany!, ...tp };
     });

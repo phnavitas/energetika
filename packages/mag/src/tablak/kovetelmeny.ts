@@ -44,6 +44,19 @@ export const U_KOVETELMENYEK: readonly SzerkezetKovetelmeny[] = [
   { sor: 24, kod: 'energiagyujto_fal', megnevezes: 'Hagyományos energiagyűjtő falak (pl. tömegfal, Trombe fal)', Umax: 1.0, xmlKod: null, ertekelesiSor: null },
 ];
 
+/**
+ * A 10., 11., 14. és 15. sor („… (> 0,5 m²)”) csak a 0,5 m²-nél nagyobb nyílászáróra vonatkozik: a 0,5 m²-es vagy kisebb
+ * (tok-külméret szerinti) homlokzati / tetősík ablakra, felülvilágítóra nincs elemi U-követelmény (9/2023. ÉKM r.
+ * 1. melléklet 1.1. táblázat). Egyéb szerkezetre a méret nem számít.
+ */
+export const KIS_NYILASZARO_HATAR = 0.5;
+const MERETFUGGO = new Set(['ablak_fa_pvc', 'ablak_fem', 'felulvilagito', 'tetosik_ablak']);
+export function alkalmazandoKovetelmeny(kod: string | null | undefined, egyFelulet?: number): SzerkezetKovetelmeny | undefined {
+  const k = kod ? U_KOVETELMENYEK.find((x) => x.kod === kod) : undefined;
+  if (k && MERETFUGGO.has(k.kod) && egyFelulet !== undefined && egyFelulet <= KIS_NYILASZARO_HATAR + 1e-9) return undefined;
+  return k;
+}
+
 /** 1. melléklet 2. – Nyári hővédelem: megengedett átlag (gH·gárny,H·Fárny) – a WinWatt jegyzőkönyv szerint 0,3. */
 export const NYARI_HOVEDELEM = {
   /** A követelmény akkor lép életbe, ha az érintett transzparens felület > hasznos alapterület 8%-a. */

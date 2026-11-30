@@ -4,7 +4,7 @@
  */
 import { AJTO_KAPU_SABLONOK } from '../katalogus';
 import type { Projekt, Retegrend, Felulet, NyilaszaroTipus, HelyisegKategoria, Helyiseg } from '../modell';
-import { ujId, fuggonyfalTipus, sablonbolNyilaszaro, retegrendAutoNev, feluletekOsszevon, SZEREP_ALAP } from '../modell';
+import { ujId, fuggonyfalTipus, uvegteglaTipus, sablonbolNyilaszaro, retegrendAutoNev, feluletekOsszevon, SZEREP_ALAP } from '../modell';
 import { nyilaszaroSablon as NS, szerkezetSablon as SS } from '@mag/index';
 import type { Tajolas } from '@mag/tablak/klima';
 import type { TervRetegUI, SzerepBecsles, TervRetegrend } from '@terv/metszet';
@@ -35,6 +35,8 @@ export interface AtvettNyilas {
   iranyTipp?: boolean;
   /** Fűtetlen (gyengén kapcsolt) helyiség felé nyíló ajtó: annak a neve (a „Fal – … felé” felületből vonódik le). */
   fele?: string;
+  /** A homlokzaton hálós (≈ 20 cm-es) osztású: üvegtégla – a nyílászáró-típusa üvegtégla (alapból egyrétegű). */
+  uvegtegla?: boolean;
 }
 export interface TervAtvetel {
   helyisegek: AtvettHelyiseg[];
@@ -91,6 +93,7 @@ function nyilaszaroTipus(p: Projekt, ny: AtvettNyilas): NyilaszaroTipus {
     return { id: ujId(), nev: `Bejárati ajtó ${meret}`, kovetelmenyKod: 'ajto', szelesseg: ny.szel, magassag: ny.mag, uwKezi: 1.2, gn: 0, csoportId: csoportFajta(p, 'bejarati_ajto') };
   }
   if (ny.fajta === 'fuggonyfal') { const t = fuggonyfalTipus(ujId(), ny.szel, ny.mag); t.csoportId = csoportFajta(p, 'fuggonyfal'); return t; }
+  if (ny.uvegtegla) { const t = uvegteglaTipus(ujId(), ny.szel, ny.mag, 1); t.csoportId = csoportFajta(p, 'ablak', 'üvegtégla'); return t; }
   if (ny.fajta === 'garazskapu') {
     const k = AJTO_KAPU_SABLONOK.find((x) => x.kod === 'kapu_szekc_42')!;
     return { id: ujId(), nev: `Garázskapu ${meret}`, kovetelmenyKod: 'kapu', szelesseg: ny.szel, magassag: ny.mag, uwKezi: k.U, gn: 0, sablonKod: k.kod, csoportId: csoportFajta(p, 'garazskapu') };
@@ -426,12 +429,12 @@ export function tervAtvesz(p: Projekt, a: TervAtvetel): { uzenetek: string[] } {
   const nyilasok = a.nyilasok.map((ny) => (ny.fajta === 'fuggonyfal' && !(ny.mag > 0) ? { ...ny, mag: a.belmagassag } : ny));
   for (const ny of nyilasok) {
     if (a.helyisegek[ny.helyiseg] && !burok(a.helyisegek[ny.helyiseg]!)) continue;
-    const k = `${ny.fajta}|${ny.szel}|${ny.mag}`;
+    const k = `${ny.fajta}|${ny.szel}|${ny.mag}${ny.uvegtegla ? '|uvt' : ''}`;
     let t = tipusok.get(k);
     if (!t && !a.csere) {
       // hozzáadáskor a meglévő, azonos méretű és fajtájú típus használható
       const kk = ny.fajta === 'garazskapu' ? 'kapu' : ny.fajta === 'fuggonyfal' ? 'fuggonyfal' : ny.fajta === 'bejarati_ajto' || ny.fajta === 'bejarati_uvegajto' ? 'ajto' : null;
-      t = p.nyilaszarok.find((x) => Math.abs(x.szelesseg - ny.szel) < 1e-6 && Math.abs(x.magassag - ny.mag) < 1e-6 && (kk ? x.kovetelmenyKod === kk : x.kovetelmenyKod !== 'ajto' && x.kovetelmenyKod !== 'kapu' && x.kovetelmenyKod !== 'fuggonyfal') && (ny.fajta !== 'erkelyajto') === !/^Erkélyajtó/.test(x.nev) && (ny.fajta === 'bejarati_uvegajto') === /üvegezett/.test(x.nev));
+      t = p.nyilaszarok.find((x) => Math.abs(x.szelesseg - ny.szel) < 1e-6 && Math.abs(x.magassag - ny.mag) < 1e-6 && (ny.uvegtegla ? !!x.uvegtegla : kk ? x.kovetelmenyKod === kk : x.kovetelmenyKod !== 'ajto' && x.kovetelmenyKod !== 'kapu' && x.kovetelmenyKod !== 'fuggonyfal' && !x.uvegtegla) && (ny.fajta !== 'erkelyajto') === !/^Erkélyajtó/.test(x.nev) && (ny.fajta === 'bejarati_uvegajto') === /üvegezett/.test(x.nev));
       if (t) tipusok.set(k, t);
     }
     if (!t) { t = nyilaszaroTipus(p, ny); tipusok.set(k, t); p.nyilaszarok.push(t); }

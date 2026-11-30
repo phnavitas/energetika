@@ -60,13 +60,19 @@ export interface Retegrend {
 }
 
 export interface NyilaszaroTipus {
-  id: string; nev: string; kovetelmenyKod: 'ablak_fa_pvc' | 'ablak_fem' | 'tetosik_ablak' | 'ajto' | 'kapu' | 'fuggonyfal';
+  id: string; nev: string; kovetelmenyKod: 'ablak_fa_pvc' | 'ablak_fem' | 'tetosik_ablak' | 'ajto' | 'kapu' | 'fuggonyfal' | 'kulonleges_uvegezes';
   szelesseg: number; magassag: number;
   /** Komponensekből (4.16; kapcsolt szárnyaknál 4.17) vagy kézi Uw. */
   komponens?: NyilaszaroKomponens;
   /** A kiinduló kortipikus sablon kódja (tájékoztató). */
   sablonKod?: string;
   uwKezi?: number;
+  /** Az Uw kézi felülírása (Balázs, 2026-11-30: „kézzel átírható legyen minden ablak, ha akarja a user” – pl. a kis ablak
+   *  a 4.16 képlettel a nagy keretarány miatt rosszabb, mint a gyártói teljesítménynyilatkozat). A komponensekből számolt
+   *  érték helyett ez számít; a jegyzőkönyv jelöli. */
+  uwJavitott?: number;
+  /** Üvegtégla (különleges üvegezés): egy- vagy kétrétegű. */
+  uvegtegla?: 1 | 2;
   gn: number;
   keretarany?: number;
   /** Társított árnyékoló (fűtési U-hoz ΔR, hűtéshez gárny). */
@@ -398,6 +404,16 @@ export function nyilaszaroGeometria(n: NyilaszaroTipus) {
   });
 }
 
+/**
+ * Üvegtégla nyílászáró-típus (különleges üvegezés, 9/2023. ÉKM r. 1. melléklet 9. sor: U ≤ 1,2). Egyrétegű: 3,0 W/m²K
+ * (19×19×8 cm-es normál üvegtégla, gyártói adat – Seves Basic 1919/8, EN 673); kétrétegű: 1,5 W/m²K (két egyrétegű sor
+ * zárt légréteggel – MSZ EN ISO 6946: R = 0,17 + 2 · 0,163 + 0,18 m²K/W). A g érték becslés (0,6 / 0,5). Átírható.
+ */
+export function uvegteglaTipus(id: string, szel: number, mag: number, retegek: 1 | 2): NyilaszaroTipus {
+  return { id, nev: `Üvegtégla, ${retegek === 1 ? 'egyrétegű' : 'kétrétegű'} ${String(Math.round(szel * 100))}×${String(Math.round(mag * 100))}`, kovetelmenyKod: 'kulonleges_uvegezes',
+    szelesseg: szel, magassag: mag, uwKezi: retegek === 1 ? 3.0 : 1.5, keretarany: 0.1, gn: retegek === 1 ? 0.6 : 0.5, uvegtegla: retegek };
+}
+
 export function nyilaszaroAdatok(n: NyilaszaroTipus) {
   const A = n.szelesseg * n.magassag;
   let U: number, Au: number, Uegy: number | null = null, Rl: number | null = null;
@@ -412,8 +428,10 @@ export function nyilaszaroAdatok(n: NyilaszaroTipus) {
     Au = A * (1 - (n.keretarany ?? (A < 0.5 ? epuletfizika.KERETARANY.kismeretu_05m2_alatt : epuletfizika.KERETARANY.altalanos)));
   }
   if (n.kovetelmenyKod === 'ajto' || n.kovetelmenyKod === 'kapu') Au = n.gn > 0 ? Au : 0;
+  const javitott = n.uwJavitott !== undefined;
+  if (javitott) U = n.uwJavitott!;
   const UFutes = n.arnyekolo ? nyilaszaroArnyekoloval(U, n.arnyekolo.dR) : U;
-  return { A, U, Au, UFutes, Uegy, Rl };
+  return { A, U, Au, UFutes, Uegy, Rl, javitott };
 }
 
 /** Nyílászáró-típus kortipikus sablonból (a méret megmarad). */
