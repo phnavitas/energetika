@@ -17,7 +17,27 @@ export function HelyisegekLepes({ p, modosit }: { p: Projekt; modosit: Modosit }
   const futott = p.helyisegek.filter((h) => h.kategoria !== 'gyengen_kapcsolt');
   const AN = futott.reduce((s, h) => s + h.A, 0);
   const V = futott.reduce((s, h) => s + h.A * h.h, 0);
-  const uj = () => modosit((q) => { q.helyisegek.push({ id: ujId(), nev: '', kategoria: 'kondicionalt', A: 0, h: q.helyisegek.at(-1)?.h ?? 2.7 }); });
+  const uj = () => modosit((q) => { const u = q.helyisegek.at(-1); q.helyisegek.push({ id: ujId(), nev: '', kategoria: 'kondicionalt', A: 0, h: u?.h ?? 2.7, ...(u?.szint ? { szint: u.szint } : {}) }); });
+  // szintenként állítható belmagasság (Balázs, 2026-11-30: „helyiségek magassága szintenként is állítható legyen”)
+  const szintNevek = [...new Set([...p.helyisegek.map((h) => h.szint).filter((x): x is string => !!x), 'Pince', 'Földszint', '1. emelet', '2. emelet', 'Tetőtér'])];
+  /** A szint (vagy az összes helyiség) belmagassága: közös érték, ha mindegyiké azonos, különben undefined („vegyes”). */
+  const kozosH = (l: { h: Projekt['helyisegek'][number] }[]) => (l.length && l.every(({ h }) => Math.abs(h.h - l[0]!.h.h) < 1e-9) ? l[0]!.h.h : undefined);
+  const szintFej = (cim: string, alcim: string, lista: { h: Projekt['helyisegek'][number]; i: number }[], An: number) => {
+    const kh = kozosH(lista);
+    const Vsz = lista.filter(({ h }) => h.kategoria !== 'gyengen_kapcsolt').reduce((s0, { h }) => s0 + h.A * h.h, 0);
+    return (
+      <tr class="csoport-fej">
+        <td colSpan={3}><strong>{cim}</strong> <span class="halkabb">{alcim}</span></td>
+        <td class="szam"><strong>{sz(An, 2)} m²</strong></td>
+        <td title={`${cim}: a belmagasság az összes helyiségre (${lista.length} db)`}>
+          <Szam cimke={`${cim} belmagassága`} ertek={kh} egyseg="m" min={0.5} kilepeskor valt={(v) => modosit((q) => { for (const { i } of lista) q.helyisegek[i]!.h = v; })} />
+          {kh === undefined && <span class="halkabb szint-vegyes">vegyes – írd be, és mind ez lesz</span>}
+        </td>
+        <td class="szam"><strong>{sz(Vsz, 1)} m³</strong></td>
+        <td></td>
+      </tr>
+    );
+  };
 
   return (
     <>
@@ -26,7 +46,7 @@ export function HelyisegekLepes({ p, modosit }: { p: Projekt; modosit: Modosit }
         <p class="halk">A hasznos alapterület és a fűtött térfogat a helyiségekből adódik. Az 5.1. táblázat szerint a lakótéren belüli fűtetlen helyiségek (kamra, tároló) beleszámítanak, a fűtetlen terek (garázs, padlás, pince) nem: ezek a határolásnál fűtetlen térként (b tényezővel) jelennek meg. A besorolást a program a névből javasolja.</p>
         <div class="tabla-gorgeto">
           <table class="tabla">
-            <thead><tr><th>Helyiség</th><th>Besorolás</th><th class="szam">Alapterület</th><th class="szam">Belmagasság</th><th class="szam">Térfogat</th><th></th></tr></thead>
+            <thead><tr><th>Helyiség</th><th title="A szint (pl. Földszint, 1. emelet): a helyiségek szintenként csoportosulnak, a szint sorában a belmagasság egyszerre állítható">Szint</th><th>Besorolás</th><th class="szam">Alapterület</th><th class="szam">Belmagasság</th><th class="szam">Térfogat</th><th></th></tr></thead>
             <tbody>
               {(() => {
                 // tervből átvett helyiségek: szintenként, azon belül lakásonként csoportosítva, részösszegekkel
@@ -34,6 +54,7 @@ export function HelyisegekLepes({ p, modosit }: { p: Projekt; modosit: Modosit }
                 const sor = (h: Projekt['helyisegek'][number], i: number) => (
                 <tr>
                   <td style="min-width:180px;width:30%"><Szoveg ertek={h.nev} hely="pl. Nappali" valt={(v) => modosit((q) => { const x = q.helyisegek[i]!; const regi = kategoriaJavaslat(x.nev); x.nev = v; const uj = kategoriaJavaslat(v); if (uj && (!x.nev || regi === x.kategoria || !regi)) x.kategoria = uj; })} /></td>
+                  <td class="t-szint"><input type="text" list="helyiseg-szintek" aria-label="Szint" value={h.szint ?? ''} placeholder="–" onChange={(e) => { const v = (e.target as HTMLInputElement).value.trim(); modosit((q) => { const x = q.helyisegek[i]!; if (v) x.szint = v; else delete x.szint; }); }} /></td>
                   <td class="t-valaszto t-szeles"><Valaszto cimke="Besorolás" ertek={h.kategoria} valt={(v) => modosit((q) => { q.helyisegek[i]!.kategoria = v; })} opciok={KATEGORIAK} /></td>
                   <td style="width:130px"><Szam cimke="Alapterület" ertek={h.A} egyseg="m²" valt={(v) => modosit((q) => { q.helyisegek[i]!.A = v; })} /></td>
                   <td style="width:120px"><Szam cimke="Belmagasság" ertek={h.h} egyseg="m" valt={(v) => modosit((q) => { q.helyisegek[i]!.h = v; })} /></td>
@@ -41,18 +62,21 @@ export function HelyisegekLepes({ p, modosit }: { p: Projekt; modosit: Modosit }
                   <td><button class="gomb halk-gomb" aria-label={`${h.nev || 'Helyiség'} törlése`} onClick={() => modosit((q) => { q.helyisegek.splice(i, 1); })}>Törlés</button></td>
                 </tr>
                 );
-                if (!csoportos) return p.helyisegek.map(sor);
                 const An = (l: { h: Projekt['helyisegek'][number] }[]) => l.filter(({ h }) => h.kategoria !== 'gyengen_kapcsolt').reduce((s0, { h }) => s0 + h.A, 0);
+                if (!csoportos) {
+                  const mind = p.helyisegek.map((h, i) => ({ h, i }));
+                  return [...(mind.length > 1 ? [szintFej('Minden helyiség', 'szint megadásával szintenként csoportosul', mind, An(mind))] : []), ...p.helyisegek.map(sor)];
+                }
                 const szintek = [...new Set(p.helyisegek.map((h) => h.szint ?? 'Szint nélkül'))];
                 return szintek.flatMap((szn) => {
                   const lista = p.helyisegek.map((h, i) => ({ h, i })).filter(({ h }) => (h.szint ?? 'Szint nélkül') === szn);
                   const egysegek = [...new Set(lista.map(({ h }) => h.egyseg ?? '–'))];
                   return [
-                    <tr class="csoport-fej"><td colSpan={2}><strong>{szn}</strong> <span class="halkabb">{egysegek.filter((e) => e !== '–').length ? `${egysegek.filter((e) => e !== '–').length} egység · ` : ''}{lista.length} helyiség</span></td><td class="szam"><strong>{sz(An(lista), 2)} m²</strong></td><td colSpan={3}></td></tr>,
+                    szintFej(szn, `${egysegek.filter((e) => e !== '–').length ? `${egysegek.filter((e) => e !== '–').length} egység · ` : ''}${lista.length} helyiség`, lista, An(lista)),
                     ...egysegek.flatMap((eg) => {
                       const el = lista.filter(({ h }) => (h.egyseg ?? '–') === eg);
                       return [
-                        ...(egysegek.length > 1 || eg !== '–' ? [<tr class="csoport-al"><td colSpan={2}>{eg === '–' ? 'Egyéb' : eg}</td><td class="szam">{sz(An(el), 2)} m²</td><td colSpan={3}></td></tr>] : []),
+                        ...(egysegek.length > 1 || eg !== '–' ? [<tr class="csoport-al"><td colSpan={3}>{eg === '–' ? 'Egyéb' : eg}</td><td class="szam">{sz(An(el), 2)} m²</td><td colSpan={3}></td></tr>] : []),
                         ...el.map(({ h, i }) => sor(h, i)),
                       ];
                     }),
@@ -60,8 +84,9 @@ export function HelyisegekLepes({ p, modosit }: { p: Projekt; modosit: Modosit }
                 });
               })()}
             </tbody>
-            <tfoot><tr><td colSpan={2}>Hasznos alapterület és fűtött térfogat ({p.helyisegek.length} helyiség)</td><td class="szam">{sz(AN, 2)} m²</td><td></td><td class="szam">{sz(V, 1)} m³</td><td></td></tr></tfoot>
+            <tfoot><tr><td colSpan={3}>Hasznos alapterület és fűtött térfogat ({p.helyisegek.length} helyiség)</td><td class="szam">{sz(AN, 2)} m²</td><td></td><td class="szam">{sz(V, 1)} m³</td><td></td></tr></tfoot>
           </table>
+          <datalist id="helyiseg-szintek">{szintNevek.map((n) => <option value={n} />)}</datalist>
         </div>
         <div class="gombsor" style="margin-top:12px">
           <button class="gomb" onClick={uj}>Helyiség hozzáadása</button>
