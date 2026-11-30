@@ -531,3 +531,8 @@ input.szammezo.kifejezes { text-decoration: underline dotted var(--tus-3); text-
 .levonas-jel { margin: 8px 0 6px; padding: 6px 10px; border-left: 3px solid var(--hideg); background: var(--kijelolt); font-size: 13.5px; }
 .nowrap { white-space: nowrap; }
 .tabla td.t-taj select { width: 6.5ch; min-width: 6.5ch; }
+
+/* Paraméteres csarnokszerkezet a rétegrendnél */
+.csarnok-kartya { display: flex; flex-direction: column; gap: 10px; }
+.csarnok-fej { display: flex; flex-direction: column; gap: 2px; }
+.csarnok-megj { margin: 0; font-size: 13px; }

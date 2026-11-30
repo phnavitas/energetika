@@ -3028,4 +3028,21 @@ export const GYARTOI_ANYAGOK: Anyag[] = [
  }
 ];
 
-ALAP_ANYAGOK.push(...BOVITETT_ANYAGOK, ...TAJEKOZTATO_ANYAGOK, ...GYARTOI_ANYAGOK);
+/**
+ * Csarnokszerkezetek anyagai (Balázs, 2026-11-30: „csarnok szerkezetek a rétegrendeknél legyenek kialakítva
+ * (szendvicspanel - anyag - vast, falkazetta - anyag - vast, egyebek)”). A szendvicspanel-magok λ-ja EGYENÉRTÉKŰ érték:
+ * a gyártó deklarált panel-U-jából visszaszámolva (Rsi 0,13 + Rse 0,04), így a panelillesztések hatását is tartalmazza –
+ * a konkrét termék teljesítménynyilatkozata szerinti U a rétegrendnél külön megadható.
+ */
+const CSARNOK_ANYAGOK: Anyag[] = [
+  { id: 'acel_lemez', nev: 'Acéllemez (szerkezeti acél: trapézlemez, kazetta, panelburkolat)', kategoria: 'Egyéb', sraffozas: 'burkolat', lambda: 50,
+    forras: 'MSZ EN ISO 10456:2008, 3. táblázat (fémek): acél ρ = 7800 kg/m³, λ = 50 W/mK', ellenorzott: true,
+    megjegyzes: 'Gyakorlatilag páratömör (a páradiffúziós vizsgálatban párazáróként viselkedik).' },
+  { id: 'szendvics_mag_pir', nev: 'Szendvicspanel PIR/PUR hab mag (egyenértékű, az illesztésekkel)', kategoria: 'Hőszigetelés', sraffozas: 'hoszigeteles_hab', lambda: 0.0235,
+    forras: 'Balex PIR STANDARD (PU-PIR-W-ST) falpanel, deklarált Uc: 80 mm 0,29; 100 mm 0,22; 120 mm 0,19 W/m²K (mag λ 0,022, ρ 40) – visszaszámolt egyenértékű λ ≈ 0,0233–0,0244 – https://balex.eu/en/products/sandwich-panels/pu-w-st-wall-sandwich-panel-polyurethane-core', ellenorzott: false,
+    megjegyzes: '80 mm alatt az egyenértékű λ nagyobb (60 mm: ≈0,025; 40 mm: ≈0,029) – vékony panelnél a gyártói U-t add meg.' },
+  { id: 'szendvics_mag_mw', nev: 'Szendvicspanel kőzetgyapot (MW) mag (egyenértékű, az illesztésekkel)', kategoria: 'Hőszigetelés', sraffozas: 'hoszigeteles_szalas', lambda: 0.043,
+    forras: 'Balex MW STANDARD (MW-W-ST) falpanel, deklarált Uc: 100 mm 0,41; 150 mm 0,27; 200 mm 0,20; 300 mm 0,14 W/m²K (ρ 110) – visszaszámolt egyenértékű λ ≈ 0,041–0,044 – https://balex.eu/en/products/sandwich-panels/mw-w-st-wall-sandwich-panel-mineral-wool-core', ellenorzott: false },
+];
+
+ALAP_ANYAGOK.push(...BOVITETT_ANYAGOK, ...TAJEKOZTATO_ANYAGOK, ...GYARTOI_ANYAGOK, ...CSARNOK_ANYAGOK);

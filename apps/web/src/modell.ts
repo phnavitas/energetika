@@ -4,6 +4,7 @@
  * ebből áll elő a zóna (AN, V) és a határoló elemek listája.
  */
 import type { TervFajl } from './tervTar';
+import { csarnokNev, type CsarnokParam } from './csarnok';
 import {
   retegrendU, talajonFekvoPadlo, futottPinceFal, osztottAblak, kapcsoltLegretegR, kethejuNyilaszaroU, nyilaszaroU, nyilaszaroArnyekoloval, nyilaszaroSablon,
   epuletfizika, kovetelmeny, klima, hoszukseglet, GEPESZETI_SZETTEK, FUTES_SZETTEK, HMV_SZETTEK, SZELLOZES_SZETTEK, HUTES_SZETTEK, szabalyozasiTenyezo, pvgis, profilok, arnyekolas,
@@ -58,6 +59,9 @@ export interface Retegrend {
   nevKezi?: boolean;
   /** Tervből (PDF-metszetből) átvett rétegrend: felülíró beolvasáskor törlődik, ha nem módosították. */
   tervbol?: boolean;
+  /** Paraméteres csarnokszerkezet (szendvicspanel, falkazetta, trapézlemez tető – `csarnok.ts`): a rétegek és a ΔU ebből
+   *  állnak elő; a paraméter módosításakor újraépülnek. */
+  csarnok?: CsarnokParam;
 }
 
 export interface NyilaszaroTipus {
@@ -312,6 +316,7 @@ export function anyagPillanatkep(p: Projekt) {
 
 /** Szerkezet automatikus neve a rétegek anyagából: teherhordó réteg + hőszigetelés, pl. „Homlokzati fal – vázkerámia 38 cm + 15 cm EPS”. */
 export function retegrendAutoNev(r: Retegrend): string {
+  if (r.csarnok) return csarnokNev(r.csarnok, (id) => anyag(id)?.nev);
   const sor = r.retegek.map((x) => ({ x, a: anyag(x.anyagId) }));
   const nevOf = (e: (typeof sor)[number]) => (e.a?.nev ?? e.x.nev ?? 'réteg')
     .split(' – ')[0]!.split(',')[0]!.replace(/\s*\(.*?\)\s*/g, ' ')

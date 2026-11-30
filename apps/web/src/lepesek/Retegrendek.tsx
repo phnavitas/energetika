@@ -8,9 +8,13 @@ import { retegrendKonyvtarba } from '../tarolo';
 import { anyagLista, anyag, beepitett } from '../katalogus';
 import { Mezo, Szam, Szoveg, Valaszto, sz, kov, OsszesTorles } from '../ui';
 import { Fogantyu, huzasProps } from '../huzas';
+import { CSARNOK_TIPUSOK, SZENDVICS_MAGOK, csarnokAlap, csarnokAlkalmaz, falkazettaDU, type CsarnokParam, type CsarnokTipus } from '../csarnok';
 import { ujId, retegrendSzamitas, retegrendVastagsag, retegrendAutoNev, SZEREP_ALAP, SZEREP_NEV, kovetelmenyNev, type Projekt, type Retegrend, type Szerep, retegrendHibak } from '../modell';
 
 type Modosit = (fn: (p: Projekt) => void) => void;
+
+/** A rétegrend U-ja a kézi ΔU nélkül (a csarnokszerkezet gyártói U-jához). */
+const U0nelkul = (r: Retegrend) => retegrendSzamitas({ ...r, kezidU: undefined }).U;
 
 const MINOSITES_NEV: Record<kovetelmeny.Minosites, string> = { kivalo: 'Kiváló', jo: 'Jó', kozepes: 'Közepes', gyenge: 'Gyenge', rossz: 'Rossz' };
 
@@ -44,6 +48,18 @@ export function RetegrendekLepes({ p, modosit }: { p: Projekt; modosit: Modosit 
     const id = ujId();
     modosit((q) => {
       const r: Retegrend = { id, nev: '', nevKezi: false, szerep: t.szerep, ...SZEREP_ALAP[t.szerep], retegek: t.retegek.map((x) => ({ id: ujId(), anyagId: x.anyagId, dCm: x.dCm })) };
+      r.nev = retegrendAutoNev(r);
+      q.retegrendek.push(r);
+    });
+    setAktivId(id);
+  }
+  /** Csarnokszerkezet (szendvicspanel, falkazetta, trapézlemez tető): paraméterekből, automatikus névvel. */
+  function csarnokbol(tipus: CsarnokTipus) {
+    const t = CSARNOK_TIPUSOK.find((x) => x.tipus === tipus)!;
+    const id = ujId();
+    modosit((q) => {
+      const r: Retegrend = { id, nev: '', nevKezi: false, szerep: t.szerep, ...SZEREP_ALAP[t.szerep], kovetelmenyKod: t.kovetelmenyKod, retegek: [] };
+      csarnokAlkalmaz(r, csarnokAlap(tipus), ujId, U0nelkul);
       r.nev = retegrendAutoNev(r);
       q.retegrendek.push(r);
     });
@@ -83,8 +99,11 @@ export function RetegrendekLepes({ p, modosit }: { p: Projekt; modosit: Modosit 
         </div>
         <div><OsszesTorles db={p.retegrendek.length} mit="rétegrendet" megjegyzes="A határoló felületek rétegrend nélkül maradnak." torol={() => { modosit((q) => { q.retegrendek = []; for (const f of q.feluletek) if (f.fajta !== 'nyilaszaro') delete f.retegrendId; }); setAktivId(null); }} /></div>
         <Mezo cim="Új szerkezet" sugo="A típus a kiegészítő rétegeivel (vakolat, ragasztó, hőszigetelés) jön létre; utána szabadon módosítható">
-          <select value="" onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v.startsWith('k:')) konyvtarbol(v.slice(2)); else if (v.startsWith('s:')) sablonbol(v.slice(2)); else if (v) uj(v as Szerep); }}>
+          <select value="" onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v.startsWith('k:')) konyvtarbol(v.slice(2)); else if (v.startsWith('s:')) sablonbol(v.slice(2)); else if (v.startsWith('c:')) csarnokbol(v.slice(2) as CsarnokTipus); else if (v) uj(v as Szerep); }}>
             <option value="">Szerkezet típusa…</option>
+            <optgroup label="Csarnokszerkezet (anyag és vastagság megadásával)">
+              {CSARNOK_TIPUSOK.map((t) => <option value={`c:${t.tipus}`}>{t.nev}</option>)}
+            </optgroup>
             {(Object.keys(SZEREP_NEV) as Szerep[]).map((sz0) => (
               <optgroup label={SZEREP_NEV[sz0]}>
                 {SS.SZERKEZET_SABLONOK.filter((t) => t.szerep === sz0).map((t) => <option value={`s:${t.kod}`}>{t.csoport}: {t.nev}</option>)}
@@ -136,6 +155,8 @@ function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r
           <Valaszto ertek={r.kovetelmenyKod} valt={(v) => m((x) => { x.kovetelmenyKod = v; })} opciok={kovetelmeny.U_KOVETELMENYEK.filter((k) => !['uvegezes', 'kulonleges_uvegezes', 'ablak_fa_pvc', 'ablak_fem', 'tetosik_ablak', 'ajto', 'kapu', 'ipari_ajto', 'felulvilagito', 'uvegteto', 'fuggonyfal'].includes(k.kod)).map((k) => ({ ertek: k.kod, nev: `${k.megnevezes} (U ≤ ${kov(k.Umax)})` }))} />
         </Mezo>
       </div>
+
+      {r.csarnok && <CsarnokSzerk r={r} m={m} />}
 
       <div class="metszet-keret">
         <div class="metszet-fej">
@@ -317,5 +338,49 @@ function Paradiffuzio({ r }: { r: Retegrend }) {
         {' '}A μ értékek – ahol a katalógus nem ad meg – anyagcsoport szerinti jellemző értékek (MSZ EN ISO 10456), a rétegtáblában felülírhatók.
       </p>
     </details>
+  );
+}
+
+/** A paraméteres csarnokszerkezet adatai: módosításkor a rétegek és a ΔU újraépülnek. */
+function CsarnokSzerk({ r, m }: { r: Retegrend; m: (fn: (r: Retegrend) => void) => void }) {
+  const c = r.csarnok!;
+  const t = CSARNOK_TIPUSOK.find((x) => x.tipus === c.tipus);
+  const allit = (fn: (c: CsarnokParam) => void) => m((x) => { const u = { ...x.csarnok! }; fn(u); csarnokAlkalmaz(x, u, ujId, U0nelkul); });
+  const szigetelesek = anyagLista().filter((a) => a.kategoria === 'Hőszigetelés' && !a.id.startsWith('szendvics_mag')).map((a) => ({ ertek: a.id, nev: `${a.nev}${a.lambda ? ` (λ ${kov(a.lambda)})` : ''}` }));
+  const U0 = (() => { try { return U0nelkul(r); } catch { return null; } })();
+  return (
+    <div class="kartya csarnok-kartya">
+      <div class="csarnok-fej"><strong>{t?.nev ?? 'Csarnokszerkezet'}</strong>
+        <span class="halkabb">A rétegek ezekből az adatokból állnak elő – az anyag és a vastagság itt állítható (a lenti rétegtáblában kézzel átírt réteg a következő módosításkor felülíródik).</span></div>
+      <div class="racs">
+        {(c.tipus === 'szendvics_fal' || c.tipus === 'szendvics_teto') && <>
+          <Mezo cim="Mag anyaga"><Valaszto ertek={c.magAnyag ?? 'szendvics_mag_pir'} opciok={SZENDVICS_MAGOK} valt={(v) => allit((u) => { u.magAnyag = v; })} /></Mezo>
+          <Mezo cim="Mag vastagsága (panelvastagság)"><Szam ertek={c.magMm} egyseg="mm" min={20} valt={(v) => allit((u) => { u.magMm = v; })} /></Mezo>
+          <Mezo cim="Burkolólemez vastagsága" sugo="Acél, mindkét oldalon"><Szam ertek={c.lemezMm} egyseg="mm" valt={(v) => allit((u) => { u.lemezMm = v; })} /></Mezo>
+        </>}
+        {c.tipus === 'falkazetta' && <>
+          <Mezo cim="Kazetta mélysége" sugo="= a kitöltő hőszigetelés vastagsága"><Szam ertek={c.kazettaMm} egyseg="mm" min={40} valt={(v) => allit((u) => { u.kazettaMm = v; })} /></Mezo>
+          <Mezo cim="Kitöltő hőszigetelés" szeles><Valaszto ertek={c.kitoltoAnyag} opciok={szigetelesek} valt={(v) => allit((u) => { u.kitoltoAnyag = v; })} /></Mezo>
+          <Mezo cim="Kazetta szélessége" sugo="A gerincek tengelytávolsága"><Szam ertek={c.kazettaSzelMm} egyseg="mm" min={300} valt={(v) => allit((u) => { u.kazettaSzelMm = v; })} /></Mezo>
+          <Mezo cim="Külső takaró hőszigetelés" sugo="A kazetta övei előtt, a gerinc-hőhidat takarja; 0 = nincs"><Szam ertek={c.takaroMm ?? 0} egyseg="mm" min={0} valt={(v) => allit((u) => { u.takaroMm = v; })} /></Mezo>
+          {(c.takaroMm ?? 0) > 0 && <Mezo cim="Takaró hőszigetelés anyaga" szeles><Valaszto ertek={c.takaroAnyag} opciok={szigetelesek} valt={(v) => allit((u) => { u.takaroAnyag = v; })} /></Mezo>}
+        </>}
+        {c.tipus === 'trapez_teto' && <>
+          <Mezo cim="Hőszigetelés anyaga" szeles><Valaszto ertek={c.szigAnyag} opciok={szigetelesek} valt={(v) => allit((u) => { u.szigAnyag = v; })} /></Mezo>
+          <Mezo cim="Hőszigetelés vastagsága"><Szam ertek={c.szigMm} egyseg="mm" min={20} valt={(v) => allit((u) => { u.szigMm = v; })} /></Mezo>
+        </>}
+        <Mezo cim="Gyártói U (teljesítménynyilatkozat)" sugo="Ha megadod, ez számít (a rétegekből számolttól való eltérés ΔU-ként kerül be)">
+          <div class="sorban"><Szam ertek={c.gyartoiU} egyseg="W/m²K" valt={(v) => allit((u) => { if (v > 0) u.gyartoiU = v; else delete u.gyartoiU; })} />
+            {c.gyartoiU !== undefined && <button class="gomb kis-gomb halk-gomb semleges" title="A gyártói U törlése (a rétegekből számol)" onClick={() => allit((u) => { delete u.gyartoiU; })}>×</button>}</div>
+        </Mezo>
+      </div>
+      <p class="halkabb csarnok-megj">
+        {c.gyartoiU ? <>A gyártói U = {kov(c.gyartoiU)} W/m²K számít{U0 !== null ? <> (a rétegekből: {sz(U0, 3)}; ΔU = {sz(r.kezidU ?? 0, 3)})</> : null}.</>
+          : c.tipus === 'falkazetta' ? <>A kazettagerincek és a távtartó csavarok fém hőhídja miatt a rétegszámítás (MSZ EN ISO 6946) önmagában kedvező: hozzáadott <strong>ΔU = {sz(falkazettaDU(c), 3)} W/m²K</strong> – becslés az IFBS-nomogrammal számolt gyártói példákból (ROCKWOOL, kazetta 120/600: takaró nélkül +0,30; 40 mm takaróval +0,10; 80 mm-rel +0,07). Pontosabb a gyártói / IFBS-számítás szerinti U.</>
+          : c.tipus === 'trapez_teto' ? <>A hőszigetelés a trapézlemez fölött folytonos; a rögzítőelemek hatása (4.13) a gyártói rögzítési terv alapján ΔU-ként adható meg.</>
+          : <>A mag λ-ja egyenértékű érték a gyártói panel-U-ból (a panelillesztésekkel); a konkrét termék U-ját a teljesítménynyilatkozatból add meg.</>}
+      </p>
+      <div><button class="link-gomb" title="A rétegek megmaradnak, de többé nem a paraméterekből állnak elő" onClick={() => m((x) => { delete x.csarnok; if (x.nevKezi === false) x.nevKezi = true; })}>Rétegenkénti szerkesztés (a paraméteres szerkezet elhagyása)</button></div>
+    </div>
   );
 }
