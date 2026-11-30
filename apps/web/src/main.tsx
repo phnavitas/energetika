@@ -19,6 +19,8 @@ import { HohidakLepes } from './lepesek/Hohidak';
 import { FelujitasLepes } from './lepesek/Felujitas';
 import { AlternativLepes } from './lepesek/Alternativ';
 import { TervbolLepes, tervbolFuggo } from './lepesek/Tervbol';
+import { TervekNezo } from './lepesek/TervekNezo';
+import { felhoProjekt, felhoSzinkron } from './tervTar';
 import { projektFajlba } from './letoltes';
 import { ProfilKitoltes, Belepes, IrodaLetrehozas, IrodaNezet, KonyvtarNezet, ProjektekNezet, TavoliKontextus, konyvtarBetolt, type Konyvtar, type TavoliAllapot } from './fiok';
 import * as t from './tarolo';
@@ -168,6 +170,9 @@ function App() {
 
   // A kapcsolat csak az aktív irodában érvényes; más irodában helyi projektként marad.
   const aktivKapcsolat = tavoli && kapcsolat && iroda && kapcsolat.irodaId === iroda.id ? kapcsolat : null;
+  // a csatolt tervlapok és a 3D-modell irodai tárolója: a szerveren mentett, megnyitott projekt mappája
+  felhoProjekt.id = aktivKapcsolat?.id ?? null;
+  const [tervekNyitva, setTervekNyitva] = useState(false);
 
   const modosit = (fn: (q: Projekt) => void, elozmeny = true) => {
     setPNyers((elozo) => {
@@ -188,6 +193,23 @@ function App() {
     const k = kapcsolatRef.current;
     if (k && !k.piszkos) setKapcsolat({ ...k, piszkos: true });
   };
+
+  // A helyben csatolt tervlapok és 3D-modell feltöltése az irodai tárolóba, ha a projekt (már) szerveren mentett –
+  // fájlonként egyszer próbáljuk (ha a tároló nem érhető el, helyben maradnak).
+  const szinkronProbalt = useRef(new Set<string>());
+  useEffect(() => {
+    const k = aktivKapcsolat, az = p.azonosito;
+    if (!k || !az) return;
+    const hianyzo = (p.tervFajlok ?? []).filter((f) => !f.felho && !szinkronProbalt.current.has(`${k.id}/${f.id}`));
+    const mKulcs = p.modell3d ? `${k.id}/modell3d/${p.modell3d.datum}` : '';
+    const modellKell = !!p.modell3d && !p.modell3d.felho && !szinkronProbalt.current.has(mKulcs);
+    if (!hianyzo.length && !modellKell) return;
+    for (const f of hianyzo) szinkronProbalt.current.add(`${k.id}/${f.id}`);
+    if (modellKell) szinkronProbalt.current.add(mKulcs);
+    void felhoSzinkron(az, hianyzo, modellKell).then((r) => {
+      if (r.fajlok.length || r.modell) modosit((q) => { for (const f of q.tervFajlok ?? []) if (r.fajlok.includes(f.id)) f.felho = true; if (r.modell && q.modell3d) q.modell3d.felho = true; }, false);
+    });
+  }, [aktivKapcsolat?.id, p.azonosito, p.tervFajlok?.length, p.modell3d?.datum]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A böngésző tárhelye ~5 MB: ha a fotókkal nem fér el, a helyi vázlat fotók nélkül marad (a fiókba mentés és a projektfájl tartalmazza őket).
   // A projekt tanúsítói adatai a profilból jönnek.
@@ -472,6 +494,11 @@ function App() {
             </ul>
           )}
           <div class="oldalsav-lab">
+            {((p.tervFajlok?.length ?? 0) > 0 || p.modell3d) && (
+              <button class="gomb tervek-gomb" onClick={() => setTervekNyitva(true)} title="A projekthez csatolt tervlapok és a 3D-modell">
+                Tervek és 3D-modell <span class="halkabb">{[(p.tervFajlok?.length ?? 0) > 0 ? `${p.tervFajlok!.length} lap` : '', p.modell3d ? '3D' : ''].filter(Boolean).join(' · ')}</span>
+              </button>
+            )}
             <button class={`gomb profil-gomb${nezet === 'profil' ? ' aktiv' : ''}`} onClick={() => setNezet('profil')}>
               <span>Tanúsítói profil</span>
               <span class={`jel ${jogosult ? 'jo' : 'figy'}`}>{jogosult ? profil!.jogosultsag : 'szám nélkül'}</span>
@@ -502,11 +529,12 @@ function App() {
         </nav>
 
         <main class="munka">
+          {tervekNyitva && <TervekNezo p={p} modosit={modosit} bezar={() => setTervekNyitva(false)} />}
           {elhagyKerdes && (
             <div class="modal-hatter">
               <div class="modal" role="alertdialog" aria-modal="true" aria-label="Beolvasott tervlapok">
                 <h2>Át nem vett tervlapok</h2>
-                <p>{tervbolFuggo.lapok} beolvasott tervlapot még nem vettél át a projektbe. Ha elhagyod a lapot, a beolvasás és a kijelölések elvesznek. Biztosan elhagyod?</p>
+                <p>{tervbolFuggo.lapok} beolvasott tervlapot még nem vettél át a projektbe. Ha elhagyod a lapot, a felismerés és a kijelölések elvesznek (a tervlapok a projekthez csatolva megmaradnak, újra megnyithatók). Biztosan elhagyod?</p>
                 <div class="gombsor">
                   <button class="gomb fo" onClick={() => setElhagyKerdes(null)}>Maradok, átveszem</button>
                   <button class="gomb halk-gomb semleges" onClick={() => { tervbolFuggo.lapok = 0; const n = elhagyKerdes; setElhagyKerdes(null); setNezetNyers(n); }}>Elhagyom</button>

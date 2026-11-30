@@ -22,6 +22,7 @@ import { Burok3D, modellOsszesites, tetoGeo, type Burok3DSzint } from './Burok3D
 import { homlokzatRajzok, mertMagassagok, homlokzatUvegteglak, eszakHomlokzatbol, tetoAblakokHomlokzatrol, oromSzelessegek, type HomlokzatRajz, type MertMagassag } from '@terv/homlokzatIllesztes';
 import { nezetOszlopok } from '@terv/homlokzatProfil';
 import { Epulet3D } from './Epulet3D';
+import { fajlMent, fajlOlvas, modellMent, ujFajlId, lapKulcs, type TervFajl } from '../tervTar';
 import { zartsagEllenoriz } from '@terv/zartsag';
 import { metszetElemek, ferdeTetoHossz, ereszKiallasok, ereszKiallas } from '@terv/metszetGeom';
 import { epuletModell, type EpuletModell, type LapBemenet, type Szint as EpSzint, type TerKategoria } from '@terv/epulet';
@@ -254,10 +255,46 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
   /** PDF-betöltés haladása (0–1) és felirata. */
   const [halad, setHalad] = useState<{ arany: number; szoveg: string } | null>(null);
 
-  async function betolt(fajlok: FileList | File[] | null, alaprajzOldal?: number, szurkeFelulir?: SzurkeKep) {
+  // a projekt állandó azonosítója (a csatolt tervlapok és a 3D-modell tárolásához) – az első csatoláskor jön létre
+  const azRef = useRef<string | null>(p.azonosito ?? null);
+  const projektAz = (): string => {
+    if (p.azonosito) return p.azonosito;
+    if (!azRef.current) { const a = ujFajlId(); azRef.current = a; modosit((q) => { q.azonosito ??= a; }); }
+    return azRef.current;
+  };
+  /** A beolvasott PDF-ek csatolása a projekthez (helyi / irodai tároló) – a projekttel együtt bármikor újra megnyithatók. */
+  async function tervCsatol(ff: File[]) {
+    const az = projektAz();
+    const meglevo = p.tervFajlok ?? [];
+    const uj: TervFajl[] = [];
+    for (const f of ff) {
+      if (meglevo.some((m) => m.nev === f.name && m.meret === f.size) || uj.some((m) => m.nev === f.name && m.meret === f.size)) continue;
+      const id = ujFajlId();
+      try {
+        const r = await fajlMent(az, id, f);
+        uj.push({ id, nev: f.name, meret: f.size, tipus: f.type || 'application/pdf', datum: new Date().toISOString(), ...(r.felho ? { felho: true } : {}) });
+      } catch (e) { setHiba(`A tervlap nem csatolható a projekthez (${f.name}): ${(e as Error)?.message ?? e}`); }
+    }
+    if (uj.length) modosit((q) => { q.tervFajlok = [...(q.tervFajlok ?? []).filter((m) => !uj.some((u) => u.nev === m.nev && u.meret === m.meret)), ...uj]; });
+  }
+  /** A projekthez csatolt tervlapok újbóli megnyitása (az átvett lapok „átvéve” jelöléssel). */
+  const [csatoltNyit, setCsatoltNyit] = useState(false);
+  async function csatoltMegnyit() {
+    const az = p.azonosito, cs = p.tervFajlok ?? [];
+    if (!az || !cs.length) return;
+    setCsatoltNyit(true); setFolyamat('A csatolt tervlapok betöltése…');
+    const ff: File[] = [], hiany: string[] = [];
+    for (const m of cs) { const b = await fajlOlvas(az, m.id); if (b) ff.push(new File([b], m.nev, { type: m.tipus || 'application/pdf' })); else hiany.push(m.nev); }
+    setCsatoltNyit(false); setFolyamat(null);
+    await betolt(ff, undefined, undefined, false);
+    if (hiany.length) setHiba(`Ezen a gépen nem található: ${hiany.join(', ')} – másik gépen csatolták, és az irodai tárolóba nem került fel.`);
+  }
+
+  async function betolt(fajlok: FileList | File[] | null, alaprajzOldal?: number, szurkeFelulir?: SzurkeKep, csatol = alaprajzOldal === undefined) {
     if (!fajlok?.length) return;
     setHiba(null); setKesz(null);
     const uj: TervLap[] = [];
+    const csatolando: File[] = [];
     try {
       // (ZIP-ben érkező tervlapok: a .pdf bejegyzések kibontva)
       const fl: File[] = [];
@@ -275,12 +312,17 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
         // beépített mintalap: a színezés a pdf.js-ben színátmenetként jelenik meg – az előre elkészített, egyszínű árnyalatkép
         if (szurkeFelulir && alaprajzOldal !== undefined) for (const l of ll) if (l.oldal === alaprajzOldal) l.szurke = szurkeFelulir;
         uj.push(...ll);
+        if (csatol && ll.length) csatolando.push(f);
       }
     } catch (e) { setHiba(`A PDF nem olvasható: ${(e as Error).message}`); }
     setFolyamat(null); setHalad(null);
+    if (csatolando.length) void tervCsatol(csatolando);
     if (!uj.length) return;
     const osszes = [...lapok, ...uj];
     setLapok(osszes);
+    // (újbóli megnyitáskor: a korábban átvett lapok jelölése)
+    const korabbi = new Set(p.tervAtvett ?? []);
+    if (korabbi.size) { const at = osszes.map((l, i) => (i >= lapok.length && korabbi.has(lapKulcs(l.fajl, l.oldal)) ? i : -1)).filter((i) => i >= 0); if (at.length) setAtvett((x) => new Set([...x, ...at])); }
     if (alaprajzOldal !== undefined) { const i = osszes.findIndex((l, k) => k >= lapok.length && l.oldal === alaprajzOldal); if (i >= 0) setAIdx(i); }
     else if (aIdx < 0) { const nemPince = osszes.findIndex((l) => l.szerep === 'alaprajz' && !szintekCimbol(l.cim).includes('P')); setAIdx(nemPince >= 0 ? nemPince : osszes.findIndex((l) => l.szerep === 'alaprajz')); }
     if (mIdx < 0) setMIdx(osszes.findIndex((l) => l.szerep === 'metszet'));
@@ -791,6 +833,20 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
   };
   // teljes épületmodell (IFC-szerű): a közös folyamatból, az aktuális lap északi irányával
   const epuletModellApp = (): EpuletModell | null => F.epuletModell(eszakSz);
+  // átvétel után: az átvett lapok jelölése és a 3D-modell mentése a projekthez (bármikor megnézhető – „Tervek és 3D”)
+  const atvetelMent = useRef(false);
+  useEffect(() => {
+    if (!atvetelMent.current || !atvett.size) return;
+    atvetelMent.current = false;
+    const kulcsok = [...atvett].map((i) => lapok[i]).filter((l): l is TervLap => !!l).map((l) => lapKulcs(l.fajl, l.oldal));
+    modosit((q) => { q.tervAtvett = [...new Set([...(q.tervAtvett ?? []), ...kulcsok])]; });
+    let md: EpuletModell | null = null;
+    try { md = epuletModellApp(); } catch { md = null; }
+    if (!md || !md.falak.length) return;
+    const az = projektAz();
+    modellMent(az, md).then((r) => modosit((q) => { q.modell3d = { datum: new Date().toISOString(), ...(r.felho ? { felho: true } : {}) }; }))
+      .catch((e) => setHiba(`A 3D-modell nem menthető a projekthez: ${(e as Error)?.message ?? e}`));
+  }, [atvett]); // eslint-disable-line react-hooks/exhaustive-deps
   try { (globalThis as any).__epulet = epuletModellApp; } catch { /* */ }
   try { (globalThis as any).__elemzesek = () => ({ lapok, elemzesek, kijelolesek, futott: (i: number) => { const a = elemzesek[i]; return typeof a === 'object' ? [...futottRiK(a, kijeloles(i, a))] : []; }, nevF: (i: number) => nevFeliratok(lapok[i]!.lap) }); } catch { /* */ }
   try { (globalThis as any).__szobaMag = () => alaprajzLapok.map(({ i }) => { const a = elemzesek[i]; if (typeof a !== 'object') return null; const v = szobaMagassag(i, a); return v ? { lap: i, tengely: v.tengely, hatarok: v.hatarok, savok: v.savok, helyisegek: [...v.magassag.entries()].map(([ri, h]) => [a.magHelyisegek[ri]?.kod, a.magHelyisegek[ri]?.nev, h]) } : null; }); } catch { /* */ }
@@ -1021,6 +1077,7 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
     if (pecset && pecsetBe) modosit((q) => pecsetAtvesz(q, pecset));
     if (al.e.eszak) eszakJavitasMent(al.e.eszak.alairas, eszakSz - al.e.eszak.szog);
     setKesz(uzenetek);
+    atvetelMent.current = true;
     setAtvett((x) => new Set([...x, aIdx]));
     // a következő alaprajz alapból a meglévők mellé kerül
     setCsere(false);
@@ -1251,6 +1308,7 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
       if (meretMod === 'kulso') { const m = kulsoMeretre(q, new Set(q.feluletek.filter((f) => !elotteMind.has(f.id)).map((f) => f.id))); if (m) uz.push(m); }
     });
     if (pecset && pecsetBe) modosit((q) => pecsetAtvesz(q, pecset));
+    atvetelMent.current = true;
     setAtvett((x) => new Set([...x, ...sor.map(({ i }) => i)]));
     setKesz([...new Set(uz)]); setCsere(false); setOsszesFut(false);
   }
@@ -1279,6 +1337,15 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
           {lapok.length > 0 && <button class="gomb halk-gomb semleges" onClick={() => { setLapok([]); setAIdx(-1); setMIdx(-1); setKesz(null); setElemzesek({}); setKijelolesek({}); setAtvett(new Set()); setEszakKozos(null); setEszakKulon({}); }}>Lapok törlése</button>}
           {folyamat && !halad && <span class="halk" role="status">{folyamat}</span>}
         </div>
+        {!lapok.length && !halad && (p.tervFajlok?.length ?? 0) > 0 && (
+          <div class="kartya csatolt-tervek">
+            <div><strong>A projekthez csatolt tervlapok</strong> <span class="halkabb">· {p.tervFajlok!.length} fájl{p.modell3d ? ' · 3D-modell' : ''}</span></div>
+            <p class="halkabb">{p.tervFajlok!.map((f) => f.nev).join(', ')}</p>
+            <div class="gombsor"><button class="gomb fo" disabled={csatoltNyit} onClick={() => void csatoltMegnyit()}>{csatoltNyit ? 'Betöltés…' : 'Megnyitás a felismeréshez'}</button>
+              <span class="halkabb">Megnézni a felismerés nélkül is lehet: oldalsáv – „Tervek és 3D-modell”.</span></div>
+          </div>
+        )}
+        {lapok.length > 0 && (p.tervFajlok?.length ?? 0) > 0 && <p class="halkabb" style="margin:8px 0 0">A beolvasott tervlapok a projekthez csatolva ({p.tervFajlok!.length} fájl) – a projekttel együtt megmaradnak, bármikor megnézhetők (oldalsáv – „Tervek és 3D-modell”).</p>}
         {halad && <div class="halad" role="status"><progress value={halad.arany} max={1} /><span>{Math.round(halad.arany * 100)}% · {halad.szoveg}</span></div>}
         {!halad && alaprajzLapok.some(({ i }) => elemzesek[i] === undefined) && (() => { const kesz = alaprajzLapok.filter(({ i }) => elemzesek[i] !== undefined).length; const kov = alaprajzLapok.find(({ i }) => elemzesek[i] === undefined)!;
           const mp = elemzesHalad && elemzesHalad.lap === kov.i ? Math.round((Date.now() - elemzesHalad.kezd) / 1000) : 0;

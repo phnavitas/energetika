@@ -141,6 +141,11 @@ export async function projektMent(id: string, vartVerzio: number, p: Projekt, o:
   return { ok: false, ok2: van ? 'utkozes' : 'torolve' };
 }
 export async function projektTorol(id: string) {
+  // a csatolt tervlapok és a 3D-modell a tárolóból (előbb – a hozzáférés a projekthez kötött)
+  try {
+    const { data } = await kell().storage.from('tervek').list(id, { limit: 1000 });
+    if (data?.length) await kell().storage.from('tervek').remove(data.map((o) => `${id}/${o.name}`));
+  } catch { /* a tároló nem érhető el – a projekt törlése ettől még megtörténik */ }
   const { error } = await kell().from('projekt').delete().eq('id', id);
   if (error) dob(error);
 }

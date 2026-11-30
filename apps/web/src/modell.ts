@@ -3,6 +3,7 @@
  * A felhasználó helyiségeket, rétegrendeket, nyílászáró-típusokat és határoló felületeket visz fel;
  * ebből áll elő a zóna (AN, V) és a határoló elemek listája.
  */
+import type { TervFajl } from './tervTar';
 import {
   retegrendU, talajonFekvoPadlo, futottPinceFal, osztottAblak, kapcsoltLegretegR, kethejuNyilaszaroU, nyilaszaroU, nyilaszaroArnyekoloval, nyilaszaroSablon,
   epuletfizika, kovetelmeny, klima, hoszukseglet, GEPESZETI_SZETTEK, FUTES_SZETTEK, HMV_SZETTEK, SZELLOZES_SZETTEK, HUTES_SZETTEK, szabalyozasiTenyezo, pvgis, profilok, arnyekolas,
@@ -243,6 +244,14 @@ export interface Projekt {
   hohidMod?: 'chi' | 'psi' | 'vegyes';
   hohidak?: HohidUI[];
   nyilaszaroCsoportok?: NyilaszaroCsoport[];
+  /** A projekt állandó azonosítója (a csatolt tervlapok és a 3D-modell helyi tárolásához; az első csatoláskor jön létre). */
+  azonosito?: string;
+  /** A projekthez csatolt tervlapok (PDF) – a fájlok a helyi / irodai tárolóban (`tervTar.ts`), itt csak a hivatkozásuk. */
+  tervFajlok?: TervFajl[];
+  /** Az átvett tervlapok (fájlnév#oldal) – a tervlapok újbóli megnyitásakor „átvéve” jelöléssel. */
+  tervAtvett?: string[];
+  /** A tervekből épített 3D-modell mentésének ideje (a modell a tárolóban). */
+  modell3d?: { datum: string; felho?: boolean };
 }
 
 /** Egy kétdimenziós hőhíd-számítás (MSZ EN ISO 10211) a katalógus-csomópontból. */
