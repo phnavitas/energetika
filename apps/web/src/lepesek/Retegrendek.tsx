@@ -141,8 +141,8 @@ function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r
 
   return (
     <div style="display:flex;flex-direction:column;gap:16px">
-      <div class="racs">
-        <Mezo cim="Megnevezés" szeles sugo={r.nevKezi !== false ? undefined : 'Automatikus a rétegek alapján; átírható'}>
+      <div class="sor-mezok">
+        <Mezo cim="Megnevezés" sugo={r.nevKezi !== false ? undefined : 'Automatikus a rétegek alapján; átírható'}>
           <div class="egyseg">
             <Szoveg ertek={r.nev} valt={(v) => m((x) => { x.nev = v; x.nevKezi = true; })} />
             {r.nevKezi !== false && <button class="gomb halk-gomb" title="Név a rétegekből" onClick={() => m((x) => { x.nevKezi = false; })}>automatikus</button>}
@@ -151,7 +151,7 @@ function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r
         <Mezo cim="Szerkezet">
           <Valaszto ertek={r.szerep} valt={(v) => m((x) => { Object.assign(x, { szerep: v, ...SZEREP_ALAP[v] }); })} opciok={(Object.keys(SZEREP_NEV) as Szerep[]).map((s) => ({ ertek: s, nev: SZEREP_NEV[s] }))} />
         </Mezo>
-        <Mezo cim="Követelmény (1. melléklet 1.1.)" szeles>
+        <Mezo cim="Követelmény (1. melléklet 1.1.)">
           <Valaszto ertek={r.kovetelmenyKod} valt={(v) => m((x) => { x.kovetelmenyKod = v; })} opciok={kovetelmeny.U_KOVETELMENYEK.filter((k) => !['uvegezes', 'kulonleges_uvegezes', 'ablak_fa_pvc', 'ablak_fem', 'tetosik_ablak', 'ajto', 'kapu', 'ipari_ajto', 'felulvilagito', 'uvegteto', 'fuggonyfal'].includes(k.kod)).map((k) => ({ ertek: k.kod, nev: `${k.megnevezes} (U ≤ ${kov(k.Umax)})` }))} />
         </Mezo>
       </div>

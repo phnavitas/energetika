@@ -71,7 +71,7 @@ button, input, select { font: inherit; color: inherit; }
 .lepesek .allapot { grid-column: 2; font-size: 12px; color: var(--tus-3); font-weight: 400; }
 .oldalsav-lab { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
 
-.munka { padding: 28px 40px 64px; width: 100%; min-width: 0; }
+.munka { padding: 28px 40px 64px; width: 100%; max-width: 1640px; min-width: 0; }
 .munka > header .gombsor { flex-wrap: nowrap; flex-shrink: 0; }
 .munka > header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 24px; }
 .munka > header p { max-width: 62ch; margin-top: 6px; }
@@ -145,7 +145,8 @@ input:hover, select:hover { border-color: var(--tus-3); }
 .szakasz > .halk { margin-bottom: 16px; max-width: 70ch; }
 
 /* ---- Táblázat ------------------------------------------------------------------------------- */
-.tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+/* a táblázat csak olyan széles, amennyi az oszlopok olvashatóságához kell (Balázs, 2026-11-30) – legfeljebb a teljes szélesség */
+.tabla { width: auto; max-width: 100%; border-collapse: collapse; font-size: 14px; }
 .tabla th { text-align: left; font-weight: 550; color: var(--tus-2); font-size: 13px; padding: 6px 6px; border-bottom: 1px solid var(--vonal); }
 .tabla td { padding: 4px 6px; border-bottom: 1px solid var(--vonal-2); vertical-align: middle; }
 .tabla td.szam, .tabla th.szam { text-align: right; white-space: nowrap; }
@@ -185,7 +186,8 @@ input:hover, select:hover { border-color: var(--tus-3); }
 .lista .lista-al { font-size: 12px; color: var(--tus-3); display: flex; justify-content: space-between; gap: 8px; }
 
 /* ---- Rétegrend metszet -------------------------------------------------------------------- */
-.metszet-keret { background: var(--lap); border: 1px solid var(--vonal); border-radius: var(--r); padding: 16px 16px 8px; }
+/* a rétegrend-ábra értelmes méretig nő, nem a teljes szélességig (Balázs, 2026-11-30) */
+.metszet-keret { background: var(--lap); border: 1px solid var(--vonal); border-radius: var(--r); padding: 16px 16px 8px; max-width: 960px; }
 .metszet-fej { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; }
 .u-ertek { display: flex; align-items: baseline; gap: 6px; }
 .u-ertek strong { font-size: 34px; font-stretch: 80%; font-weight: 600; line-height: 1; }
@@ -220,7 +222,7 @@ input:hover, select:hover { border-color: var(--tus-3); }
 .hiba-doboz { border-left: 3px solid var(--hiba); padding: 10px 12px; background: var(--lap); font-size: 14px; }
 .tooltip { position: absolute; pointer-events: none; background: var(--tus); color: var(--lap); font-size: 12px; padding: 6px 8px; border-radius: var(--r-kicsi); white-space: nowrap; transform: translate(-50%, calc(-100% - 8px)); }
 
-@media (max-width: 2199px) {
+@media (max-width: 1599px) {
   .keret { grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "nav sav" "nav munka"; }
   .oldalsav { grid-row: 1 / span 2; }
   .eredmenysav { position: sticky; top: 0; z-index: 5; height: auto; overflow: visible; border-left: 0; border-bottom: 1px solid var(--vonal); flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 32px; padding: 12px 40px; }
@@ -298,11 +300,31 @@ input:disabled { color: var(--tus-3); }
 .gep-kartya { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; }
 .gep-fej { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .gep-fej input[type="text"] { font-weight: 600; }
-.gep-racs { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px 20px; align-items: start; }
-.gep-csoport { border: 0; border-top: 2px solid var(--vonal); margin: 0; padding: 10px 0 0; min-width: 0; }
-.gep-csoport > legend { font-size: 12px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tus-2); padding: 0 8px 0 0; }
-.gep-mezok { display: flex; flex-direction: column; gap: 10px; }
-.gep-ket { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Kérdéscsoportok (Balázs, 2026-11-30: „a csoportok kérdései legyenek vékony kerettel összefogva, inkább egymás mellé
+   pakold a rövidebb mezőket, összességében tömör legyen … olvasható legyen és minél több info látszódjon egyszerre”):
+   vékony keretes doboz; benne a mezők a saját szélességükön, egymás mellé tördelve. */
+.gep-racs { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: stretch; }
+.gep-racs > .gep-csoport { flex: 1 1 340px; max-width: 760px; }
+.gep-racs > .gep-csoport:first-child { flex-grow: 1.6; }
+.gep-mezok .mezo > input.szammezo { width: 8ch; max-width: 8ch; }
+.gep-csoport { border: 1px solid var(--vonal); border-radius: var(--r-kicsi); margin: 0; padding: 4px 12px 10px; min-width: 0; background: var(--lap); }
+.gep-csoport > legend { font-size: 11.5px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tus-2); padding: 0 6px; }
+.gep-mezok { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-start; }
+.gep-mezok > .mezo, .gep-ket > .mezo { flex: 0 1 auto; min-width: 0; gap: 3px; }
+.gep-mezok > .mezo > select, .gep-ket > .mezo > select { width: auto; max-width: 100%; }
+.gep-mezok > .mezo > span { font-size: 12.5px; }
+.gep-mezok .mezo small { max-width: 34ch; font-size: 11.5px; line-height: 1.3; }
+.gep-ket { display: contents; }
+.gep-mezok .egyseg input.szammezo { width: 8ch; flex: 0 0 auto; }
+/* Egy sorba tördelt mezők (a hosszú szöveges mező nő, a választók a tartalmukhoz igazodnak) */
+.sor-mezok { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-start; }
+.sor-mezok > .mezo { flex: 0 1 auto; min-width: 0; }
+.sor-mezok > .mezo:first-child { flex: 1 1 44ch; min-width: 30ch; max-width: 80ch; }
+.sor-mezok > .mezo > select { width: auto; max-width: 100%; }
+.sor-mezok .egyseg > input[type="text"] { flex: 1 1 auto; }
+.csoport-nev { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 16px; }
+.csoport-nev > .mezo { flex: 0 1 60ch; min-width: 30ch; }
+.csoport-nev > p { margin: 0 0 8px; flex: 1 1 30ch; }
 .gep-osszeg { font-size: 14px; color: var(--tus-2); padding-top: 4px; border-top: 1px dashed var(--vonal); }
 .gep-osszeg strong { color: var(--tus); font-size: 16px; }
 .gep-eredmeny { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0; padding-top: 12px; border-top: 1px solid var(--vonal-2); font-size: 13px; }

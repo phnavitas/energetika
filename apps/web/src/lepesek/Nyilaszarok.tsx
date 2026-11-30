@@ -351,9 +351,21 @@ function KozosBeallitasok({ n, m, sablonCsere }: { n: NyilaszaroTipus; m: M; sab
                 </div>
               </Mezo>
             </div></fieldset>
-
+            <fieldset class="gep-csoport"><legend>Társított árnyékoló</legend><div class="gep-mezok">
+          <Mezo cim="Árnyékoló" sugo="Fűtésnél a többlet hőszigetelést (4.18), hűtésnél az árnyékolási tényezőt (2. függ. 4.5.) adja">
+            <select value={n.arnyekolo?.kod ?? ''} onChange={(e) => {
+              const kod = (e.target as HTMLSelectElement).value;
+              const a = ARNYEKOLOK.find((x) => x.kod === kod);
+              m((x) => { if (!a) delete x.arnyekolo; else x.arnyekolo = { kod, dR: REDONY_DR[kod] ?? 0, garnyH: a.kivul ?? a.belul ?? 1 }; });
+            }}>
+              <option value="">Nincs</option>
+              {ARNYEKOLOK.map((a) => <option value={a.kod}>{a.megnevezes} ({a.kivul !== null ? `kívül ${a.kivul}` : `belül ${a.belul}`})</option>)}
+            </select>
+          </Mezo>
+          {n.arnyekolo && <Mezo cim="Többlet ellenállás ΔR" sugo="4.4./4.5. táblázat; csak a fűtési energiaigényhez, az elemi követelményhez nem"><Szam ertek={n.arnyekolo.dR} egyseg="m²K/W" valt={(v) => m((x) => { x.arnyekolo!.dR = v; })} /></Mezo>}
+            </div></fieldset>
           </div>
-        ) : (
+        ) : (<>
           <div class="racs">
             {(n.kovetelmenyKod === 'ajto' || n.kovetelmenyKod === 'kapu') && (
               <Mezo cim={n.kovetelmenyKod === 'kapu' ? 'Kaputípus' : 'Ajtótípus'} szeles sugo="Beépített szerkezetre vonatkozó U (termékadat felülírja)">
@@ -367,11 +379,8 @@ function KozosBeallitasok({ n, m, sablonCsere }: { n: NyilaszaroTipus; m: M; sab
             <Mezo cim="Keretarány" sugo="Alapérték 30%, 1990 előtti 25%, 0,5 m² alatt 50% (6.3.1)"><Szam ertek={n.keretarany ?? 0.3} valt={(v) => m((x) => { x.keretarany = v; })} /></Mezo>
             <Mezo cim="g (merőleges)"><Szam ertek={n.gn} valt={(v) => m((x) => { x.gn = v; })} /></Mezo>
           </div>
-        )}
-      </section>
-      <section>
-        <h3 style="margin-bottom:8px">Társított árnyékoló</h3>
-        <div class="racs">
+          <div class="gep-racs" style="margin-top:12px">
+            <fieldset class="gep-csoport"><legend>Társított árnyékoló</legend><div class="gep-mezok">
           <Mezo cim="Árnyékoló" sugo="Fűtésnél a többlet hőszigetelést (4.18), hűtésnél az árnyékolási tényezőt (2. függ. 4.5.) adja">
             <select value={n.arnyekolo?.kod ?? ''} onChange={(e) => {
               const kod = (e.target as HTMLSelectElement).value;
@@ -383,7 +392,9 @@ function KozosBeallitasok({ n, m, sablonCsere }: { n: NyilaszaroTipus; m: M; sab
             </select>
           </Mezo>
           {n.arnyekolo && <Mezo cim="Többlet ellenállás ΔR" sugo="4.4./4.5. táblázat; csak a fűtési energiaigényhez, az elemi követelményhez nem"><Szam ertek={n.arnyekolo.dR} egyseg="m²K/W" valt={(v) => m((x) => { x.arnyekolo!.dR = v; })} /></Mezo>}
-        </div>
+            </div></fieldset>
+          </div>
+        </>)}
       </section>
     </>
   );
@@ -397,14 +408,12 @@ function CsoportSzerkeszto({ p, cs, modosit, mcs, kijelol, sablonCsere, torol }:
   const db = (id: string) => p.feluletek.filter((f) => f.fajta === 'nyilaszaro' && f.nyilaszaroId === id).reduce((a, f) => a + (f.darab ?? 1), 0);
   return (
     <div style="display:flex;flex-direction:column;gap:16px">
-      <div class="racs">
-        <Mezo cim="Csoport neve" szeles><Szoveg ertek={cs.nev} valt={(v) => modosit((q) => { const c = q.nyilaszaroCsoportok?.find((x) => x.id === cs.id); if (c) c.nev = v; })} /></Mezo>
+      <div class="csoport-nev">
+        <Mezo cim="Csoport neve"><Szoveg ertek={cs.nev} valt={(v) => modosit((q) => { const c = q.nyilaszaroCsoportok?.find((x) => x.id === cs.id); if (c) c.nev = v; })} /></Mezo>
+        {elso && <p class="halkabb"><strong>Közös jellemzők</strong> – a csoport mind a {tagok.length} típusára egyszerre érvényes; a méret és az osztás típusonként a lenti táblázatban.</p>}
       </div>
       {elso ? <>
-        <div class="kartya" style="padding:12px 14px">
-          <strong>Közös jellemzők</strong> <span class="halkabb">– a csoport mind a {tagok.length} típusára egyszerre érvényes; a méret és az osztás típusonként a lenti táblázatban állítható.</span>
-          {elter.length > 0 && <div class="figyelmeztetes" style="margin-top:8px">A tagoknál eltér: {elter.join(', ')}. Az itt megadott érték mindegyikre átíródik (a mezők az első típus értékét mutatják).</div>}
-        </div>
+        {elter.length > 0 && <div class="figyelmeztetes">A tagoknál eltér: {elter.join(', ')}. Az itt megadott érték mindegyikre átíródik (a mezők az első típus értékét mutatják).</div>}
         <KozosBeallitasok n={elso} m={mcs} sablonCsere={sablonCsere} />
         <section>
           <h3 style="margin-bottom:8px">Típusok a csoportban</h3>
