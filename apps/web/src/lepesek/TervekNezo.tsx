@@ -2,7 +2,8 @@
  * A projekthez csatolt tervlapok és a belőlük épített 3D-modell – bármelyik lépésből megnézhető (oldalsáv: „Tervek és
  * 3D-modell”). A fájlok a helyi / irodai tárolóban (`tervTar.ts`), a projektben csak a hivatkozásuk.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { pdfjsBetolt } from '@terv/elemzes';
 import type { EpuletModell } from '@terv/epulet';
 import type { Projekt } from '../modell';
 import { fajlOlvas, fajlTorol, modellOlvas, modellTorol, type TervFajl } from '../tervTar';
@@ -94,7 +95,7 @@ export function TervekNezo({ p, modosit, bezar }: { p: Projekt; modosit: Modosit
                 {mit === '3d' && modell && <Epulet3D modell={modell} magassag={Math.round(Math.min(720, Math.max(360, window.innerHeight * 0.62)))} />}
                 {kiv && url && (
                   <>
-                    <iframe class="tervek-pdf" src={url} title={kiv.nev} />
+                    <PdfLapok url={url} nev={kiv.nev} />
                     <div class="gombsor" style="margin-top:8px;justify-content:flex-start">
                       <a class="gomb" href={url} target="_blank" rel="noopener">Megnyitás új lapon</a>
                       <a class="gomb halk-gomb semleges" href={url} download={kiv.nev}>Letöltés</a>
@@ -107,4 +108,36 @@ export function TervekNezo({ p, modosit, bezar }: { p: Projekt; modosit: Modosit
       </div>
     </div>
   );
+}
+
+/** A PDF lapjai képként (pdf.js) – a böngésző beépített PDF-nézőjétől függetlenül mindenhol látszik. */
+function PdfLapok({ url, nev }: { url: string; nev: string }) {
+  const hely = useRef<HTMLDivElement>(null);
+  const [allapot, setAllapot] = useState<string | null>('A lapok rajzolása…');
+  useEffect(() => {
+    let el = false;
+    const doboz = hely.current; if (!doboz) return;
+    doboz.innerHTML = '';
+    (async () => {
+      try {
+        const pdfjs = await pdfjsBetolt();
+        const doc = await pdfjs.getDocument({ url }).promise;
+        const szel = Math.max(600, Math.min(1600, doboz.clientWidth || 1000)) * Math.min(2, window.devicePixelRatio || 1);
+        for (let i = 1; i <= doc.numPages && !el; i++) {
+          setAllapot(doc.numPages > 1 ? `${i}. / ${doc.numPages}. oldal rajzolása…` : 'A lap rajzolása…');
+          const lap = await doc.getPage(i);
+          const v0 = lap.getViewport({ scale: 1 });
+          const vp = lap.getViewport({ scale: szel / v0.width });
+          const c = document.createElement('canvas');
+          c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+          c.className = 'tervek-lap'; c.setAttribute('aria-label', `${nev} – ${i}. oldal`);
+          await lap.render({ canvasContext: c.getContext('2d')!, viewport: vp }).promise;
+          if (!el) doboz.appendChild(c);
+        }
+        if (!el) setAllapot(null);
+      } catch (e) { if (!el) setAllapot(`A PDF nem rajzolható ki (${(e as Error)?.message ?? e}) – „Megnyitás új lapon”.`); }
+    })();
+    return () => { el = true; };
+  }, [url]);
+  return <>{allapot && <p class="halk" role="status">{allapot}</p>}<div ref={hely} class="tervek-pdf" /></>;
 }

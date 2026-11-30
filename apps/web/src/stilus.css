@@ -159,10 +159,10 @@ input:hover, select:hover { border-color: var(--tus-3); }
    egy sor – a mellékes adat (számított érték, átvehető érték, mélység) külön oszlopban vagy ugyanabban a sorban. */
 .sorban { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .sorban > .egyseg { flex: 0 0 auto; }
-.tabla td.t-nev { min-width: 130px; }
-.tabla td.t-nev input { min-width: 120px; }
-.tabla td.t-valaszto select { max-width: 24ch; min-width: 16ch; }
-.tabla td.t-hatar select { max-width: 20ch; min-width: 14ch; }
+.tabla td.t-nev { min-width: 110px; }
+.tabla td.t-nev input { min-width: 100px; }
+.tabla td.t-valaszto select { max-width: 24ch; min-width: 13ch; }
+.tabla td.t-hatar select { max-width: 20ch; min-width: 12ch; }
 .tabla select.t-mod { width: auto; flex: 0 0 auto; max-width: 11ch; }
 .tabla td.t-szeles select { max-width: 40ch; min-width: 28ch; }
 .tabla td.t-fal select { max-width: 16ch; min-width: 11ch; }
@@ -521,7 +521,8 @@ details.osszecsukhato[open] > summary { margin-bottom: 4px; }
 .tervek-elem .halkabb { font-size: 12px; }
 .tervek-torol { display: flex; gap: 4px; flex-wrap: wrap; padding-top: 4px; }
 .tervek-nezo { min-width: 0; }
-.tervek-pdf { width: 100%; height: min(72vh, 900px); border: 1px solid var(--vonal); border-radius: var(--r-kicsi); background: #fff; }
+.tervek-pdf { width: 100%; max-height: min(72vh, 900px); overflow: auto; border: 1px solid var(--vonal); border-radius: var(--r-kicsi); background: #fff; display: flex; flex-direction: column; gap: 8px; }
+.tervek-lap { width: 100%; height: auto; display: block; }
 @media (max-width: 760px) { .tervek-test { grid-template-columns: 1fr; } .tervek-lista { max-height: 30vh; } }
 
 /* Számmező kifejezéssel (+ − × ÷): szerkesztés közben az eredmény a mértékegység helyén; kilépés után az eredmény
@@ -530,7 +531,9 @@ details.osszecsukhato[open] > summary { margin-bottom: 4px; }
 input.szammezo.kifejezes { text-decoration: underline dotted var(--tus-3); text-underline-offset: 3px; }
 .levonas-jel { margin: 8px 0 6px; padding: 6px 10px; border-left: 3px solid var(--hideg); background: var(--kijelolt); font-size: 13.5px; }
 .nowrap { white-space: nowrap; }
-.tabla td.t-taj select { width: 6.5ch; min-width: 6.5ch; }
+.tabla td.t-taj select { width: 8.5ch; min-width: 8.5ch; }
+.tabla td.t-chi select { min-width: 12ch; max-width: 20ch; }
+.tabla td.hiba-cella { color: var(--hiba); box-shadow: inset 0 -2px 0 var(--hiba); }
 
 /* Paraméteres csarnokszerkezet a rétegrendnél */
 .csarnok-kartya { display: flex; flex-direction: column; gap: 10px; }

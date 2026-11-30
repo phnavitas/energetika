@@ -359,17 +359,17 @@ function CsarnokSzerk({ r, m }: { r: Retegrend; m: (fn: (r: Retegrend) => void) 
           <Mezo cim="Burkolólemez vastagsága" sugo="Acél, mindkét oldalon"><Szam ertek={c.lemezMm} egyseg="mm" valt={(v) => allit((u) => { u.lemezMm = v; })} /></Mezo>
         </>}
         {c.tipus === 'falkazetta' && <>
-          <Mezo cim="Kazetta mélysége" sugo="= a kitöltő hőszigetelés vastagsága"><Szam ertek={c.kazettaMm} egyseg="mm" min={40} valt={(v) => allit((u) => { u.kazettaMm = v; })} /></Mezo>
           <Mezo cim="Kitöltő hőszigetelés" szeles><Valaszto ertek={c.kitoltoAnyag} opciok={szigetelesek} valt={(v) => allit((u) => { u.kitoltoAnyag = v; })} /></Mezo>
-          <Mezo cim="Kazetta szélessége" sugo="A gerincek tengelytávolsága"><Szam ertek={c.kazettaSzelMm} egyseg="mm" min={300} valt={(v) => allit((u) => { u.kazettaSzelMm = v; })} /></Mezo>
-          <Mezo cim="Külső takaró hőszigetelés" sugo="A kazetta övei előtt, a gerinc-hőhidat takarja; 0 = nincs"><Szam ertek={c.takaroMm ?? 0} egyseg="mm" min={0} valt={(v) => allit((u) => { u.takaroMm = v; })} /></Mezo>
           {(c.takaroMm ?? 0) > 0 && <Mezo cim="Takaró hőszigetelés anyaga" szeles><Valaszto ertek={c.takaroAnyag} opciok={szigetelesek} valt={(v) => allit((u) => { u.takaroAnyag = v; })} /></Mezo>}
+          <Mezo cim="Kazetta mélysége" sugo="= a kitöltés vastagsága"><Szam ertek={c.kazettaMm} egyseg="mm" min={40} valt={(v) => allit((u) => { u.kazettaMm = v; })} /></Mezo>
+          <Mezo cim="Kazetta szélessége" sugo="Gerinctávolság"><Szam ertek={c.kazettaSzelMm} egyseg="mm" min={300} valt={(v) => allit((u) => { u.kazettaSzelMm = v; })} /></Mezo>
+          <Mezo cim="Külső takaró hőszig." sugo="Az övek előtt; 0 = nincs"><Szam ertek={c.takaroMm ?? 0} egyseg="mm" min={0} valt={(v) => allit((u) => { u.takaroMm = v; })} /></Mezo>
         </>}
         {c.tipus === 'trapez_teto' && <>
           <Mezo cim="Hőszigetelés anyaga" szeles><Valaszto ertek={c.szigAnyag} opciok={szigetelesek} valt={(v) => allit((u) => { u.szigAnyag = v; })} /></Mezo>
           <Mezo cim="Hőszigetelés vastagsága"><Szam ertek={c.szigMm} egyseg="mm" min={20} valt={(v) => allit((u) => { u.szigMm = v; })} /></Mezo>
         </>}
-        <Mezo cim="Gyártói U (teljesítménynyilatkozat)" sugo="Ha megadod, ez számít (a rétegekből számolttól való eltérés ΔU-ként kerül be)">
+        <Mezo cim="Gyártói U" sugo="Teljesítménynyilatkozat; ha megadod, ez számít">
           <div class="sorban"><Szam ertek={c.gyartoiU} egyseg="W/m²K" valt={(v) => allit((u) => { if (v > 0) u.gyartoiU = v; else delete u.gyartoiU; })} />
             {c.gyartoiU !== undefined && <button class="gomb kis-gomb halk-gomb semleges" title="A gyártói U törlése (a rétegekből számol)" onClick={() => allit((u) => { delete u.gyartoiU; })}>×</button>}</div>
         </Mezo>
