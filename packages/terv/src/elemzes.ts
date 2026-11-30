@@ -810,7 +810,8 @@ export interface MetszetFeldolgozas {
   tetoHajlas?: number;
   /** A tető a földszinti padlóig fut le (A alakú ház, a tető alatt nincs szintmagas külső fal): a szint tetőtér. */
   padloigTeto?: PadloigTeto;
-  /** A metszet tetőhajlás-feliratai (fok, 10–80°), amelyek szögében legalább 3 m ferde vonal fut – tört tetőnél a két hajlás. */
+  /** A metszet tetőhajlás-feliratai (fok, 10–80°), amelyek szögében legalább 3 m ferde vonal fut, a ferde vonalak hossza
+   *  szerint csökkenő sorrendben – tört tetőnél a két hajlás. */
   tetoSzogek?: number[];
 }
 
@@ -836,7 +837,7 @@ export function metszetFeldolgoz(lap: Lap): MetszetFeldolgozas {
   const hj = tt?.hajlas ?? tetoHajlas;
   const pt = hj ? padloigEroTeto(lap, hj, mpp) : null;
   const szogek = [...new Set(lap.szovegek.flatMap((t) => { const m = /^(\d{1,2}(?:[,.]\d)?)\s*°$/.exec(t.s.trim()); const v = m ? Number(m[1]!.replace(',', '.')) : NaN; return v >= 10 && v <= 80 ? [v] : []; }))]
-    .filter((v) => ferdeTetoHossz(lap, v, mpp) >= 3).sort((a, b) => b - a);
+    .map((v) => ({ v, L: ferdeTetoHossz(lap, v, mpp) })).filter((x) => x.L >= 3).sort((a, b) => b.L - a.L).map((x) => x.v); // (a hosszabban rajzolt szög előbb – a kis eresz-, lépcsőszög hátrább)
   const tt2: TetoterAdat | null = pt
     ? { ...(tt ?? { terdfalTipp: null }), hajlas: hj!, terdfal: tt?.terdfalForras === 'felirat' ? tt.terdfal : pt.terdfal, terdfalForras: tt?.terdfalForras === 'felirat' ? 'felirat' : 'rajz', belmagassag: pt.gerinc, padlo: 0 }
     : tt;

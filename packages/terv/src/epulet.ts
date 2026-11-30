@@ -1329,9 +1329,13 @@ function magastetoEgy(szintek: Szint[], fodemek: Fodem[], koszoruk: Koszoru[], t
   const zMinE = fel.z0 + (fel.kod === 'T' ? 0.3 : Math.min(fel.belmag, 2.2));
   const eg = t.szintJelek?.length ? (ereszGerincJelekbol(t.szintJelek, t.hajlas, W[0], zMinE, t.kiallas) ?? ereszGerincJelekbol(t.szintJelek, t.hajlas, W, zMinE, t.kiallas)) : null;
   if ((globalThis as { OROMDBG?: unknown }).OROMDBG) console.log('OROMDBG szintjelek', fel.id, fel.z0, 'W', W.map((v) => v.toFixed(2)).join('…'), 'hajlás', t.hajlas, JSON.stringify(t.szintJelek), '→', JSON.stringify(eg));
-  // tört (manzárd) tető: a metszet laposabb második hajlásával az eresz–törés–gerinc hármas (a magastető-hajlás az alsó)
-  const tores = t.szintJelek?.length && !t.hajlasKezi ? (t.masodikHajlas ?? []).filter((a2) => a2 <= t.hajlas - 10 && a2 >= 10)
-    .map((a2) => { const r = toresJelekbol(t.szintJelek!, t.hajlas, a2, W, zMinE, t.kiallas); return r ? { ...r, a2 } : null; }).find((r) => !!r) ?? null : null;
+  // tört (manzárd) tető: a metszet laposabb második hajlásával az eresz–törés–gerinc hármas (a magastető-hajlás az alsó;
+  // a manzárd alsó része meredek – ≥ 45° –, a felső lapos – ≤ 35°)
+  const tores = t.szintJelek?.length && !t.hajlasKezi ? (t.hajlas >= 45 ? t.masodikHajlas ?? [] : []).filter((a2) => a2 <= Math.min(35, t.hajlas - 15) && a2 >= 10)
+    .map((a2) => { const r = toresJelekbol(t.szintJelek!, t.hajlas, a2, W, zMinE, t.kiallas); return r ? { ...r, a2 } : null; })
+    // (több illő második hajlásnál a jelekkel legjobban – a legtöbbször kiírt eresz, törés, gerinc – igazolt; a felirat
+    // lehet eresz-, lépcső- vagy sraffozási szög is)
+    .filter((r): r is NonNullable<typeof r> => !!r).sort((a, b) => b.n - a.n || a.d - b.d)[0] ?? null : null;
   let kiallas = t.kiallas ?? tores?.kiallas ?? eg?.kiallas ?? 0.5;
   const sarok = sarokTerasz(kisLepcsoNelkul(pol1), pillerek.filter((p) => p.szint === fel.id && p.hely === 'szabad'));
   fedett.push(...sarok.fedett);

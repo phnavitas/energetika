@@ -453,7 +453,7 @@ export function padloigEroTeto(lap: Lap, hajlas: number, mPerPt?: number): Padlo
  * 0,2–1,2 m-es ereszkiállás (W: a szélesség vagy tartománya, mint az ereszGerincJelekbol-nál). A törés a gerinc előtt
  * (a felső rész legalább 1 m széles), mindkét szakasz legalább 0,5 m magas.
  */
-export function toresJelekbol(jelek: SzintJelDb[], a1: number, a2: number, W: number | [number, number], zMin: number, kiallas?: number): { zEresz: number; zTores: number; gerinc: number; kiallas: number } | null {
+export function toresJelekbol(jelek: SzintJelDb[], a1: number, a2: number, W: number | [number, number], zMin: number, kiallas?: number): { zEresz: number; zTores: number; gerinc: number; kiallas: number; n: number; d: number } | null {
   const [W0, W1] = typeof W === 'number' ? [W, W] : W;
   const t1 = Math.tan((a1 * Math.PI) / 180), t2 = Math.tan((a2 * Math.PI) / 180); if (!(t1 > 0) || !(t2 > 0) || !(W1 > 2) || a2 >= a1) return null;
   const db = new Map(jelek.map((j) => [j.v, j.db]));
@@ -471,7 +471,7 @@ export function toresJelekbol(jelek: SzintJelDb[], a1: number, a2: number, W: nu
   if (!jo.length) return null;
   jo.sort((a, b) => b.n - a.n || a.d - b.d);
   const r2 = (v: number) => Math.round(v * 100) / 100, x = jo[0]!;
-  return { zEresz: r2(x.e), zTores: r2(x.t), gerinc: r2(x.g), kiallas: r2(x.k) };
+  return { zEresz: r2(x.e), zTores: r2(x.t), gerinc: r2(x.g), kiallas: r2(x.k), n: x.n, d: x.d };
 }
 export interface SzintJelDb { v: number; db: number; hom: boolean }
 export function szintJelekLapokrol(lapok: { lap: Lap; homlokzat: boolean }[]): SzintJelDb[] {
