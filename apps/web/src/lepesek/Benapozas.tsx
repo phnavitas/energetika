@@ -7,11 +7,12 @@ import { klima } from '@mag/index';
 import type { Tajolas } from '@mag/tablak/klima';
 import { Mezo, Szam, Szoveg, Valaszto, sz } from '../ui';
 import { ujId, nyilasArnyek, nyilasNapnyereseg, nyilaszaroAdatok, type Felulet, type Projekt } from '../modell';
-import { OBJEKTUM_TIPUSOK, nyilasSzintek, szintPadlok, targyHatasok, uvegAlja, type KornyezetiObjektum, type ObjektumTipus } from '../benapozas';
+import { OBJEKTUM_TIPUSOK, nyilasSzintek, szintPadlok, targyHatasok, uvegAlja, type BenapozasModszer, type KornyezetiObjektum, type ObjektumTipus } from '../benapozas';
 
 type Modosit = (fn: (p: Projekt) => void) => void;
 const TIPUS_OPC = (Object.keys(OBJEKTUM_TIPUSOK) as ObjektumTipus[]).map((t) => ({ ertek: t, nev: OBJEKTUM_TIPUSOK[t].nev }));
 const FUT = [0, 1, 2, 3, 9, 10, 11], NYAR = [4, 5, 6, 7, 8];
+const HO = ['jan', 'feb', 'márc', 'ápr', 'máj', 'jún', 'júl', 'aug', 'szept', 'okt', 'nov', 'dec'];
 
 export function BenapozasSzakasz({ p, modosit }: { p: Projekt; modosit: Modosit }) {
   const obj = p.benapozas?.objektumok ?? [];
@@ -27,20 +28,32 @@ export function BenapozasSzakasz({ p, modosit }: { p: Projekt; modosit: Modosit 
   // árnyékolás nélküli összehasonlításhoz: a környező tárgyak, a kézi szögek és az előtetők nélkül
   const pNelkul: Projekt = { ...p, benapozas: undefined };
   const csupasz = (f: Felulet): Felulet => ({ ...f, arnyekvetok: undefined, benapozas: undefined, arnyekolas: undefined });
+  const pontos = p.benapozas?.modszer === 'pontos';
+  const modszer = (m: BenapozasModszer) => modosit((q) => { q.benapozas ??= { objektumok: [] }; if (m === 'pontos') q.benapozas.modszer = m; else delete q.benapozas.modszer; });
 
   return (
     <section class="szakasz">
       <h2>Benapozás – környező árnyékvetők</h2>
       <p class="halk">A szemközti és szomszédos épületek, a terep, a fák és egyéb tárgyak árnyékoló hatása a nyílászárók szoláris nyereségére (9/2023 ÉKM 1. függ. 6.25: F<sub>árny</sub> = F<sub>h</sub>·F<sub>v</sub>·F<sub>f</sub>, a 2. függ. 1.3. pont táblázataival). A horizontszög nyílászárónként: arctg((a tárgy magassága − az üvegalj magassága) / a távolság). A növényzet a lombozat havi áteresztésével számít (lombhullató fa télen jobban átengedi a napot); a nem teljes szélességű tárgy (egy fa, keskeny épület) a nyílászáró előtti látómezőnek csak egy részét takarja. Az előtető, az erkélylemez és az oldalfal nyílászárónként, a nyílászárók táblázatának árnyékolás-oszlopában (◔) adható meg.</p>
+      <div class="gombsor" style="justify-content:flex-start;align-items:center;gap:10px;margin:6px 0 10px">
+        <span>Módszer:</span>
+        <div class="kapcsolo-par" role="group" aria-label="Benapozás módszere">
+          <button class={`gomb kis-gomb${!pontos ? ' aktiv-gomb' : ' halk-gomb semleges'}`} aria-pressed={!pontos} onClick={() => modszer('egyszerusitett')}>Egyszerűsített (6.25 táblázatai)</button>
+          <button class={`gomb kis-gomb${pontos ? ' aktiv-gomb' : ' halk-gomb semleges'}`} aria-pressed={pontos} onClick={() => modszer('pontos')}>Pontos (napmozgás)</button>
+        </div>
+        <span class="halkabb" style="flex:1;min-width:260px">{pontos
+          ? `A nap havi pályája (${sz(p.meta.koordinata?.lat ?? 47.5, 1)}° É${p.meta.koordinata ? '' : ', alapérték – a helyszín koordinátája az Épület lépésben'}), az üvegfelület 9 pontjából sugárkövetés a tárgyakig; a direkt és a szórt sugárzás külön (a havi jellemző szórt hányaddal), a talajról visszavert árnyékolatlan. A 6.2.5 pontos módszere (MSZ EN ISO 52016-1 szerinti többdimenziós vizsgálat). A tárgyak és a nyílászárók oldalirányú helye is számít; a 6.25 táblázatainál jellemzően erősebb árnyékolást ad.`
+          : 'A 2. függ. 1.3. táblázatai a horizont-, előtető- és oldalfalszögből; a tárgyak oldalirányú helyét nem veszi figyelembe.'}</span>
+      </div>
 
       <div class="tabla-gorgeto">
         <table class="tabla benapozas-tabla">
-          <thead><tr><th>Megnevezés</th><th>Típus</th><th>Melyik homlokzat előtt</th><th class="szam">Távolság, m</th><th class="szam">Magasság, m</th><th class="szam">Szélesség, m</th><th /></tr></thead>
+          <thead><tr><th>Megnevezés</th><th>Típus</th><th>Melyik homlokzat előtt</th><th class="szam">Távolság, m</th><th class="szam">Magasság, m</th><th class="szam">Szélesség, m</th>{pontos && <><th class="szam" title="A tárgy közepe a homlokzat közepéhez képest – a homlokzattal szemben állva jobbra +">Eltolás, m</th><th class="szam" title="Épület, egyéb: mélység a homlokzatra merőlegesen · fa: a lombkorona alja a terep felett">Mélység / korona alja, m</th></>}<th /></tr></thead>
           <tbody>
             {obj.map((o) => (
               <tr>
-                <td style="min-width:180px"><Szoveg ertek={o.nev} valt={(v) => mo(o.id, (x) => { x.nev = v; })} /></td>
-                <td style="min-width:170px"><Valaszto cimke="Típus" ertek={o.tipus} opciok={TIPUS_OPC} valt={(v) => mo(o.id, (x) => { x.tipus = v; })} /></td>
+                <td style="min-width:140px"><Szoveg ertek={o.nev} valt={(v) => mo(o.id, (x) => { x.nev = v; })} /></td>
+                <td style="min-width:150px"><Valaszto cimke="Típus" ertek={o.tipus} opciok={TIPUS_OPC} valt={(v) => mo(o.id, (x) => { x.tipus = v; })} /></td>
                 <td><span class="taj-valaszto" role="group" aria-label="Homlokzatok">{klima.TAJOLASOK.map((t) => {
                   const be = o.tajolasok.includes(t);
                   return <button class={`taj-gomb${be ? ' be' : ''}${tajolasok.includes(t) ? '' : ' nincs'}`} aria-pressed={be} title={tajolasok.includes(t) ? `${t} homlokzat` : `${t} – ilyen tájolású nyílászáró nincs`} onClick={() => mo(o.id, (x) => { x.tajolasok = be ? x.tajolasok.filter((y) => y !== t) : [...x.tajolasok, t]; })}>{t}</button>;
@@ -48,6 +61,13 @@ export function BenapozasSzakasz({ p, modosit }: { p: Projekt; modosit: Modosit 
                 <td class="szam" style="width:96px"><Szam cimke="Távolság a homlokzattól" ertek={o.tavolsag} egyseg="m" valt={(v) => mo(o.id, (x) => { x.tavolsag = Math.max(0.1, v); })} /></td>
                 <td class="szam" style="width:96px"><Szam cimke="Magasság a terep felett" ertek={o.magassag} egyseg="m" valt={(v) => mo(o.id, (x) => { x.magassag = Math.max(0, v); })} /></td>
                 <td class="szam" style="width:110px" title="0 = a homlokzat teljes szélességében (pl. összefüggő szemközti beépítés)"><Szam cimke="Szélesség" ertek={o.szelesseg ?? 0} egyseg="m" valt={(v) => mo(o.id, (x) => { if (v > 0) x.szelesseg = v; else delete x.szelesseg; })} />{!o.szelesseg && <span class="halkabb" style="font-size:12px"> teljes</span>}</td>
+                {pontos && <>
+                  <td class="szam" style="width:96px"><Szam cimke="Oldalirányú eltolás" ertek={o.eltolas ?? 0} egyseg="m" valt={(v) => mo(o.id, (x) => { if (v) x.eltolas = v; else delete x.eltolas; })} /></td>
+                  <td class="szam" style="width:110px">{o.tipus === 'lombhullato' || o.tipus === 'orokzold'
+                    ? <Szam cimke="Lombkorona alja" ertek={Math.round((o.koronaAlja ?? o.magassag * 0.35) * 100) / 100} egyseg="m" valt={(v) => mo(o.id, (x) => { x.koronaAlja = Math.max(0, v); })} />
+                    : o.tipus === 'terep' ? <span class="halkabb">–</span>
+                    : <Szam cimke="Mélység" ertek={o.melyseg ?? (o.tipus === 'epulet' ? 10 : 0.3)} egyseg="m" valt={(v) => mo(o.id, (x) => { x.melyseg = Math.max(0.05, v); })} />}</td>
+                </>}
                 <td><button class="gomb kis-gomb halk-gomb semleges" aria-label="Törlés" onClick={() => modosit((q) => { q.benapozas!.objektumok = q.benapozas!.objektumok.filter((x) => x.id !== o.id); })}>×</button></td>
               </tr>
             ))}
@@ -85,6 +105,12 @@ export function BenapozasSzakasz({ p, modosit }: { p: Projekt; modosit: Modosit 
               <div class="kartya benapozas-kartya">
                 <h4>{t} homlokzat <span class="halkabb">· {fk.reduce((s, f) => s + (f.darab ?? 1), 0)} db nyílászáró, Au = {sz(Au, 1)} m²</span></h4>
                 {ottObj.length ? <HomlokzatMetszet p={p} t={t} ablakok={fk} obj={ottObj} /> : <p class="halkabb">E homlokzat előtt nincs megadott árnyékvető tárgy.</p>}
+                {pontos && ottObj.length > 0 && <Felulnezet p={p} ablakok={fk} obj={ottObj} />}
+                {(() => {
+                  // havi F (Au-val súlyozva) – a hónapok szerinti eloszlás ellenőrzéséhez
+                  const havi = Array.from({ length: 12 }, (_, m) => { let s2 = 0, a2 = 0; for (const f of fk) { const n = p.nyilaszarok.find((x) => x.id === f.nyilaszaroId); if (!n) continue; const au = nyilaszaroAdatok(n).Au * (f.darab ?? 1); s2 += au * (nyilasArnyek(f, p)?.F[m] ?? 1); a2 += au; } return a2 ? s2 / a2 : 1; });
+                  return havi.some((x) => x < 0.995) ? <table class="havi-f"><tbody><tr>{HO.map((h) => <th>{h}</th>)}</tr><tr>{havi.map((x, m) => <td class={FUT.includes(m) ? 'fut' : ''}>{sz(x, 2)}</td>)}</tr></tbody></table> : null;
+                })()}
                 <p>F<sub>árny</sub> fűtési idényben <strong>{sz(Au ? Ff / Au : 1, 2)}</strong>, nyáron <strong>{sz(Au ? Fn / Au : 1, 2)}</strong> · a fűtési idény napnyeresége {sz(q, 0)} kWh{q0 > q + 0.5 ? <span class="halkabb"> (árnyékolás nélkül {sz(q0, 0)} kWh, −{sz((1 - q / q0) * 100, 0)}%)</span> : ''}</p>
               </div>
             );
@@ -132,6 +158,32 @@ function HomlokzatMetszet({ p, t, ablakok, obj }: { p: Projekt; t: Tajolas; abla
             <text x={x} y={H - 6} font-size="9" text-anchor="middle" fill="var(--tus-3)">{sz(o.tavolsag, 1)} m</text>
           </g>
         );
+      })}
+    </svg>
+  );
+}
+
+/** Felülnézet (pontos módszer): a homlokzat vonala, a nyílászárók helye rajta, a tárgyak alaprajzi helye. */
+function Felulnezet({ p, ablakok, obj }: { p: Projekt; ablakok: Felulet[]; obj: KornyezetiObjektum[] }) {
+  const W = 520, H = 150;
+  const xs = [...ablakok.map((f) => f.benapozas?.hely ?? 0), ...obj.flatMap((o) => (o.szelesseg ? [(o.eltolas ?? 0) - o.szelesseg / 2, (o.eltolas ?? 0) + o.szelesseg / 2] : [o.eltolas ?? 0]))];
+  const xMax = Math.max(8, ...xs.map((x) => Math.abs(x))) * 1.15;
+  const yMax = Math.max(8, ...obj.map((o) => o.tavolsag + (o.tipus === 'lombhullato' || o.tipus === 'orokzold' ? (o.szelesseg ?? 3) / 2 : Math.min(12, o.melyseg ?? (o.tipus === 'epulet' ? 10 : 0.3))))) * 1.08;
+  const k = Math.min((W - 20) / (2 * xMax), (H - 22) / yMax);
+  const X = (x: number) => W / 2 + x * k, Y = (y: number) => H - 14 - y * k;
+  return (
+    <svg class="benapozas-metszet" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Felülnézet: a nyílászárók és a tárgyak helye">
+      <rect x={0} y={Y(0)} width={W} height={10} fill="var(--papir)" stroke="var(--tus-2)" stroke-width="1" />
+      <text x={4} y={10} font-size="9" fill="var(--tus-3)">felülnézet – lent a homlokzat, kifelé felfelé</text>
+      {ablakok.map((f) => { const n = p.nyilaszarok.find((x) => x.id === f.nyilaszaroId); const w = (n?.szelesseg ?? 1.2) * k; const x = X(f.benapozas?.hely ?? 0); return <rect x={x - w / 2} y={Y(0) - 2} width={w} height={4} fill="var(--hideg)" />; })}
+      {obj.map((o) => {
+        const e = o.eltolas ?? 0;
+        if (o.tipus === 'lombhullato' || o.tipus === 'orokzold') {
+          return o.szelesseg ? <circle cx={X(e)} cy={Y(o.tavolsag)} r={(o.szelesseg / 2) * k} fill={o.tipus === 'orokzold' ? '#5f8f5a' : '#9cc58a'} fill-opacity="0.55" stroke="#4d7a46" stroke-width="0.8" />
+            : <rect x={0} y={Y(o.tavolsag + 1.5)} width={W} height={3 * k} fill="#9cc58a" fill-opacity="0.45" />;
+        }
+        const w = o.szelesseg ? o.szelesseg * k : W, d = Math.min(12, o.melyseg ?? (o.tipus === 'epulet' ? 10 : o.tipus === 'terep' ? 12 : 0.3)) * k;
+        return <g><rect x={o.szelesseg ? X(e) - w / 2 : 0} y={Y(o.tavolsag) - d} width={w} height={Math.max(1.5, d)} fill={o.tipus === 'terep' ? '#d8cfb8' : '#d9dee0'} stroke="var(--tus-2)" stroke-width="0.8" /><text x={o.szelesseg ? X(e) : W / 2} y={Y(o.tavolsag) - d / 2 + 3} font-size="9" text-anchor="middle" fill="var(--tus-2)">{o.nev}</text></g>;
       })}
     </svg>
   );

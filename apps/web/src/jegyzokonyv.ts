@@ -11,6 +11,7 @@ import {
 import { anyag } from './katalogus';
 import { haviMerlegSvg, savokSvg, uErtekSvg, retegrendSvg } from './jegyzokonyvAbrak';
 import { OBJEKTUM_TIPUSOK } from './benapozas';
+import { KD } from './napmozgas';
 import { MAG_VERZIO } from './tarolo-tipusok';
 import { alternativVizsgalat, ALT_NEV, URLAP } from './alternativ';
 
@@ -386,11 +387,16 @@ export async function jegyzokonyvPdf(p: Projekt, e: EpuletEredmeny, atal: Atalak
     // Benapozás: a környező árnyékvetők (benapozas.ts)
     if (p.benapozas?.objektumok.length) {
       tartalom.push(cim('Benapozás – környező árnyékvetők', 2));
-      tartalom.push(tabla(['Megnevezés', 'Típus', 'Homlokzat', 'Távolság [m]', 'Magasság [m]', 'Szélesség [m]'],
-        p.benapozas.objektumok.map((o) => [o.nev, OBJEKTUM_TIPUSOK[o.tipus].nev, o.tajolasok.join(', '), f(o.tavolsag, 1), f(o.magassag, 1), o.szelesseg ? f(o.szelesseg, 1) : 'teljes']) as TableCell[][],
-        ['*', 110, 70, 50, 50, 50], [3, 4, 5]));
+      const pontos = p.benapozas.modszer === 'pontos';
+      const fa = (t: string) => t === 'lombhullato' || t === 'orokzold';
+      tartalom.push(tabla(['Megnevezés', 'Típus', 'Homlokzat', 'Távolság [m]', 'Magasság [m]', 'Szélesség [m]', ...(pontos ? ['Eltolás [m]', 'Mélység / korona alja [m]'] : [])],
+        p.benapozas.objektumok.map((o) => [o.nev, OBJEKTUM_TIPUSOK[o.tipus].nev, o.tajolasok.join(', '), f(o.tavolsag, 1), f(o.magassag, 1), o.szelesseg ? f(o.szelesseg, 1) : 'teljes',
+          ...(pontos ? [f(o.eltolas ?? 0, 1), fa(o.tipus) ? f(o.koronaAlja ?? o.magassag * 0.35, 1) : o.tipus === 'terep' ? '–' : f(o.melyseg ?? (o.tipus === 'epulet' ? 10 : 0.3), 1)] : [])]) as TableCell[][],
+        pontos ? ['*', 90, 50, 42, 42, 42, 40, 58] : ['*', 110, 70, 50, 50, 50], pontos ? [3, 4, 5, 6, 7] : [3, 4, 5]));
       const elo = p.feluletek.filter((x) => x.benapozas?.eloteto || x.benapozas?.oldalfal).length;
-      tartalom.push(megj(`A nyílászárók árnyékoltsági tényezője (fenti táblázat, F) a 6.25 szerint (Fárny = Fh · Fv · Ff, 2. függ. 1.3. pont). A horizontszög nyílászárónként arctg((a tárgy magassága − az üvegezés alsó síkjának magassága) / a távolság); a nem teljes szélességű tárgy a látómező sin(arctg(sz / 2d)) hányadát takarja; a növényzet (1. függ. 3.4) a lombozat havi áteresztésével (lombhullató: télen 0,6, nyáron 0,2; örökzöld: 0,15) számít.${elo ? ` Előtető, erkélylemez vagy oldalfal ${elo} nyílászáró-sornál: szöge arctg(kinyúlás / távolság az üvegezés felső, ill. oldalsó síkjától).` : ''}`));
+      tartalom.push(megj(pontos
+        ? `A nyílászárók árnyékoltsági tényezője (fenti táblázat, F) az 1. függ. 6.2.5 pontos módszerével (többdimenziós árnyékolásvizsgálat): a nap havi pályája ${f(p.meta.koordinata?.lat ?? 47.5, 1)}° északi szélességen (a hónap minden 3. napján, 20 percenként), az üvegfelület 9 pontjából sugárkövetés a tárgyakig (épület, terep, egyéb: hasáb; fa: lombkorona-ellipszoid, ill. fasor; előtető, oldalfal: lemez). A direkt sugárzás tiszta égboltú alakja és a havi jellemző szórt hányad (jan–dec: ${KD.map((x) => f(x, 2)).join('; ')}) szerint F = (direkt·árnyék + szórt·látható égbolt + talajról visszavert) / (árnyék nélkül); a növényzet a lombozat havi áteresztésével (lombhullató: télen 0,6, nyáron 0,2; örökzöld: 0,15). Hűtésre ugyanez a havi tényező.${elo ? ` Előtető, erkélylemez vagy oldalfal ${elo} nyílászáró-sornál.` : ''}`
+        : `A nyílászárók árnyékoltsági tényezője (fenti táblázat, F) a 6.25 szerint (Fárny = Fh · Fv · Ff, 2. függ. 1.3. pont). A horizontszög nyílászárónként arctg((a tárgy magassága − az üvegezés alsó síkjának magassága) / a távolság); a nem teljes szélességű tárgy a látómező sin(arctg(sz / 2d)) hányadát takarja; a növényzet (1. függ. 3.4) a lombozat havi áteresztésével (lombhullató: télen 0,6, nyáron 0,2; örökzöld: 0,15) számít.${elo ? ` Előtető, erkélylemez vagy oldalfal ${elo} nyílászáró-sornál: szöge arctg(kinyúlás / távolság az üvegezés felső, ill. oldalsó síkjától).` : ''}`));
     }
 
     tartalom.push(cim('Havi energiamérleg – fűtés (6.7–6.40 képlet)', 2));

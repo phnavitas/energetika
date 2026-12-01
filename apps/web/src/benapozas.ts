@@ -16,6 +16,7 @@
 import { arnyekolas } from '@mag/index';
 import type { Tajolas } from '@mag/tablak/klima';
 import type { Felulet, Projekt } from './modell';
+import { pontosArnyekoltsag, type Test } from './napmozgas';
 
 export type ObjektumTipus = 'epulet' | 'terep' | 'lombhullato' | 'orokzold' | 'egyeb';
 
@@ -30,10 +31,20 @@ export interface KornyezetiObjektum {
   magassag: number;
   /** A tárgy szélessége a homlokzattal párhuzamosan, m; nincs: a homlokzat teljes szélességében (pl. szemközti beépítés). */
   szelesseg?: number;
+  /** Pontos módszer: a tárgy közepének oldalirányú helye a homlokzat közepéhez képest (a homlokzattal szemben állva jobbra +), m. */
+  eltolas?: number;
+  /** Pontos módszer: épület / egyéb tárgy mélysége a homlokzatra merőlegesen, m (alap: épület 10, egyéb 0,3). */
+  melyseg?: number;
+  /** Pontos módszer, fa: a lombkorona alja a terep felett, m (alap a magasság 35%-a). */
+  koronaAlja?: number;
 }
+
+/** 'egyszerusitett': 6.25 táblázatai (alap); 'pontos': napmozgás és sugárkövetés (`napmozgas.ts`, 6.2.5 pontos módszer). */
+export type BenapozasModszer = 'egyszerusitett' | 'pontos';
 
 export interface BenapozasBeallitas {
   objektumok: KornyezetiObjektum[];
+  modszer?: BenapozasModszer;
   /** A földszinti padló magassága a terepszint felett, m (alap 0,3). */
   fszPadlo?: number;
   /** Szintenként a padló magassága a terepszint felett, m – kézi (a többi a belmagasságokból becsült). */
@@ -45,9 +56,11 @@ export interface NyilasBenapozas {
   /** Az üvegezés alsó síkja a terepszint felett, m – kézi (egyébként a szintből és a parapetből becsült). */
   uvegAlja?: number;
   /** Előtető, erkélylemez: kinyúlás az üvegezés síkjától és távolság az üvegezés felső síkjától, m. */
-  eloteto?: { kinyulas: number; tav: number };
+  eloteto?: { kinyulas: number; tav: number; /** pontos módszer: hossza a homlokzat mentén (nincs: végig) */ szelesseg?: number };
   /** Oldalfal, kiugró épületrész: kinyúlás az üvegezés síkjától és távolság az üvegezés oldalsó síkjától, m. */
-  oldalfal?: { kinyulas: number; tav: number };
+  oldalfal?: { kinyulas: number; tav: number; /** pontos módszer: melyik oldalon (a homlokzattal szemben állva; alap: mindkét) */ oldal?: 'bal' | 'jobb' | 'mindket' };
+  /** Pontos módszer: a nyílászáró közepe a homlokzat mentén, a homlokzat közepéhez képest (jobbra +), m. */
+  hely?: number;
 }
 
 /** Havi áteresztés (jan–dec): a lombozat a napsugárzás ekkora hányadát engedi át (szakirodalmi jellemző értékek). */
@@ -149,8 +162,14 @@ export function benapozasArnyek(p: Projekt | undefined, f: Felulet): { F: number
   const szintek = p ? nyilasSzintek(p, f) : [null];
   const padlok = p ? szintPadlok(p) : new Map();
   const F = Array(12).fill(0) as number[], FH = Array(12).fill(0) as number[];
+  const pontos = p?.benapozas?.modszer === 'pontos';
   for (const sz of szintek) {
     const z = p ? uvegAlja(p, f, sz, padlok).z : 0;
+    if (pontos && p) {
+      const Fp = pontosNyilas(p, f, z, a);
+      for (let m = 0; m < 12; m++) { F[m] += Fp[m]! / szintek.length; FH[m] += Fp[m]! / szintek.length; }
+      continue;
+    }
     const hat = p ? targyHatasok(p, f, z) : [];
     // a teljes szélességű, nem áttetsző tárgyak közül a legmagasabb szög a horizont; a többi részleges / áttetsző tárgy
     const tomor = hat.filter((h) => h.takaras >= 1 && OBJEKTUM_TIPUSOK[h.obj.tipus].atereszt.every((x) => x === 0));
@@ -171,4 +190,55 @@ export function kornyezetArnyek(p: Projekt | undefined, f: Felulet): number[] {
   const hor = f.arnyekvetok?.horizont;
   const k = f.arnyekolas !== undefined && f.arnyekolas < 1 ? Math.max(0, f.arnyekolas) : 1;
   return benapozasArnyek(p, { ...f, arnyekvetok: hor ? { horizont: hor } : undefined, benapozas: g }).F.map((x) => x * k);
+}
+
+const AZIMUT: Record<Tajolas, number> = { 'É': 0, 'ÉK': 45, 'K': 90, 'DK': 135, 'D': 180, 'DNy': 225, 'Ny': 270, 'ÉNy': 315 };
+const VEGTELEN = 5000;
+
+/** A pontos módszer testei a nyílászáró homlokzatához (x: a homlokzat mentén, y: kifelé, z: a terep felett). */
+export function pontosTestek(p: Projekt, f: Felulet, zAlja: number, szel: number, mag: number, a: arnyekolas.Arnyekvetok = f.arnyekvetok ?? {}): Test[] {
+  const testek: Test[] = [];
+  const zaro = Array(12).fill(0) as number[];
+  for (const o of p.benapozas?.objektumok ?? []) {
+    if (!f.tajolas || !o.tajolasok.includes(f.tajolas) || !(o.tavolsag > 0) || !(o.magassag > 0)) continue;
+    const e = o.eltolas ?? 0, w = o.szelesseg && o.szelesseg > 0 ? o.szelesseg : 2 * VEGTELEN;
+    const tau = OBJEKTUM_TIPUSOK[o.tipus].atereszt;
+    if (o.tipus === 'lombhullato' || o.tipus === 'orokzold') {
+      const z0 = Math.min(o.magassag * 0.95, o.koronaAlja ?? o.magassag * 0.35);
+      if (o.szelesseg && o.szelesseg > 0) testek.push({ tipus: 'ellipszoid', cx: e, cy: o.tavolsag, cz: (z0 + o.magassag) / 2, rx: o.szelesseg / 2, ry: o.szelesseg / 2, rz: (o.magassag - z0) / 2, atereszt: tau });
+      else testek.push({ tipus: 'doboz', x0: -VEGTELEN, x1: VEGTELEN, y0: o.tavolsag - 1.5, y1: o.tavolsag + 1.5, z0, z1: o.magassag, atereszt: tau }); // fasor
+    } else {
+      const d = o.melyseg ?? (o.tipus === 'epulet' ? 10 : o.tipus === 'terep' ? 200 : 0.3);
+      testek.push({ tipus: 'doboz', x0: e - w / 2, x1: e + w / 2, y0: o.tavolsag, y1: o.tavolsag + Math.max(0.05, d), z0: o.tipus === 'terep' ? -50 : 0, z1: o.magassag, atereszt: tau });
+    }
+  }
+  const x = f.benapozas?.hely ?? 0, zTeto = zAlja + mag;
+  // előtető: méretből, vagy a kézi szögből (1 m magasan, végig)
+  const g = f.benapozas;
+  const elo = g?.eloteto ?? (a.vizszintes ? { kinyulas: Math.tan(Math.min(89, a.vizszintes) * Math.PI / 180), tav: 1, szelesseg: undefined } : undefined);
+  if (elo && elo.kinyulas > 0) {
+    const hw = elo.szelesseg && elo.szelesseg > 0 ? elo.szelesseg / 2 : VEGTELEN;
+    testek.push({ tipus: 'doboz', x0: x - hw, x1: x + hw, y0: 0, y1: elo.kinyulas, z0: zTeto + elo.tav, z1: zTeto + elo.tav + 0.15, atereszt: zaro });
+  }
+  const old = g?.oldalfal ?? (a.fuggoleges ? { kinyulas: Math.tan(Math.min(89, a.fuggoleges) * Math.PI / 180), tav: 1, oldal: 'mindket' as const } : undefined);
+  if (old && old.kinyulas > 0) {
+    const oldal = old.oldal ?? 'mindket';
+    // a homlokzattal szemben állva: bal = −x, jobb = +x
+    if (oldal !== 'jobb') testek.push({ tipus: 'doboz', x0: x - szel / 2 - old.tav - 0.2, x1: x - szel / 2 - old.tav, y0: 0, y1: old.kinyulas, z0: -1, z1: zTeto + VEGTELEN, atereszt: zaro });
+    if (oldal !== 'bal') testek.push({ tipus: 'doboz', x0: x + szel / 2 + old.tav, x1: x + szel / 2 + old.tav + 0.2, y0: 0, y1: old.kinyulas, z0: -1, z1: zTeto + VEGTELEN, atereszt: zaro });
+  }
+  return testek;
+}
+
+/** Pontos módszer egy nyílászáróra, adott üvegalj-magasságon: havi F (a kézi szorzó nélkül). */
+export function pontosNyilas(p: Projekt, f: Felulet, zAlja: number, a: arnyekolas.Arnyekvetok = f.arnyekvetok ?? {}): number[] {
+  const n = p.nyilaszarok.find((x) => x.id === f.nyilaszaroId);
+  const szel = Math.max(0.2, (n?.szelesseg ?? 1.2) - 0.15), mag = Math.max(0.2, (n?.magassag ?? 1.4) - 0.15);
+  const hajlas = f.hajlasszog ?? 90;
+  if (!f.tajolas && hajlas >= 90) return Array(12).fill(1);
+  return pontosArnyekoltsag({
+    lat: p.meta.koordinata?.lat ?? 47.5, azimut: f.tajolas ? AZIMUT[f.tajolas] : 180, hajlas,
+    x: f.benapozas?.hely ?? 0, zAlja, szel, mag,
+    testek: pontosTestek(p, f, zAlja, szel, mag, a), horizont: a.horizont,
+  });
 }

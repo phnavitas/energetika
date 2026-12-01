@@ -260,6 +260,7 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                     const z0 = uvegAlja(p, f, szintek[0] ?? null, padlok);
                     const hatasok = szintek.map((szn) => ({ szn, z: uvegAlja(p, f, szn, padlok).z, h: targyHatasok(p, f, uvegAlja(p, f, szn, padlok).z) }));
                     const vanKornyezet = (p.benapozas?.objektumok.length ?? 0) > 0;
+                    const pontos = p.benapozas?.modszer === 'pontos';
                     return (
                       <tr class="alsor"><td /><td colSpan={10}>
                         <div class="arny-racs">
@@ -272,12 +273,14 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                             <div class="gombsor" style="align-items:flex-end;gap:10px;flex-wrap:wrap">
                               <Mezo rovid cim="Üvegalj a terep felett" sugo={g.uvegAlja === undefined ? `becsült (${szintek[0] ?? 'földszint'}${(nt?.magassag ?? 0) >= 2 ? ', ajtó' : ', parapet 0,9 m'})` : 'kézi érték'}><Szam ertek={g.uvegAlja ?? Math.round(z0.z * 100) / 100} egyseg="m" valt={(v) => geo((b) => { b.uvegAlja = v; })} />{g.uvegAlja !== undefined && <button class="link-gomb" title="Vissza a szintből becsült értékre" onClick={() => geo((b) => { delete b.uvegAlja; })}>becsült</button>}</Mezo>
                               <Mezo rovid cim="További horizont (kézi)" sugo="Terep, távoli beépítés: az üvegalj síkjától mért szög (1.1. ábra)"><Szam ertek={a.horizont ?? 0} egyseg="°" valt={(v) => all('horizont', v)} /></Mezo>
+                              {pontos && <Mezo rovid cim="Helye a homlokzaton" sugo="a homlokzat közepétől, vele szemben állva jobbra +"><Szam ertek={g.hely ?? 0} egyseg="m" valt={(v) => geo((b) => { if (v) b.hely = v; else delete b.hely; })} /></Mezo>}
                             </div>
                           </fieldset>
                           {fugg && <fieldset class="gep-csoport"><legend>Előtető, erkélylemez (vízszintes)</legend>
                             <div class="gombsor" style="align-items:flex-end;gap:10px;flex-wrap:wrap">
                               <Mezo rovid cim="Kinyúlás" sugo="az üvegezés síkjától"><Szam ertek={g.eloteto?.kinyulas ?? 0} egyseg="m" valt={(v) => geo((b) => { b.eloteto = { kinyulas: Math.max(0, v), tav: b.eloteto?.tav ?? 0.3 }; })} /></Mezo>
                               <Mezo rovid cim="Magasság" sugo="az üvegezés felső síkja fölött"><Szam ertek={g.eloteto?.tav ?? 0.3} egyseg="m" valt={(v) => geo((b) => { if (b.eloteto) b.eloteto.tav = Math.max(0, v); })} /></Mezo>
+                              {pontos && g.eloteto && <Mezo rovid cim="Hossza" sugo="a homlokzat mentén (0 = végig)"><Szam ertek={g.eloteto.szelesseg ?? 0} egyseg="m" valt={(v) => geo((b) => { if (b.eloteto) { if (v > 0) b.eloteto.szelesseg = v; else delete b.eloteto.szelesseg; } })} /></Mezo>}
                               {g.eloteto ? <span class="arny-szog">= {sz(szogMeretbol(g.eloteto.kinyulas, g.eloteto.tav), 0)}°</span>
                                 : <Mezo rovid cim="vagy szög" sugo="1.2. ábra"><Szam ertek={a.vizszintes ?? 0} egyseg="°" valt={(v) => all('vizszintes', v)} /></Mezo>}
                             </div>
@@ -286,13 +289,14 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                             <div class="gombsor" style="align-items:flex-end;gap:10px;flex-wrap:wrap">
                               <Mezo rovid cim="Kinyúlás" sugo="az üvegezés síkjától"><Szam ertek={g.oldalfal?.kinyulas ?? 0} egyseg="m" valt={(v) => geo((b) => { b.oldalfal = { kinyulas: Math.max(0, v), tav: b.oldalfal?.tav ?? 0.3 }; })} /></Mezo>
                               <Mezo rovid cim="Távolság" sugo="az üvegezés oldalsó síkjától"><Szam ertek={g.oldalfal?.tav ?? 0.3} egyseg="m" valt={(v) => geo((b) => { if (b.oldalfal) b.oldalfal.tav = Math.max(0, v); })} /></Mezo>
+                              {pontos && g.oldalfal && <Mezo rovid cim="Oldal" sugo="vele szemben állva"><Valaszto cimke="Oldal" ertek={g.oldalfal.oldal ?? 'mindket'} opciok={[{ ertek: 'mindket', nev: 'mindkét oldalon' }, { ertek: 'bal', nev: 'bal oldalon' }, { ertek: 'jobb', nev: 'jobb oldalon' }]} valt={(v) => geo((b) => { if (b.oldalfal) { if (v === 'mindket') delete b.oldalfal.oldal; else b.oldalfal.oldal = v; } })} /></Mezo>}
                               {g.oldalfal ? <span class="arny-szog">= {sz(szogMeretbol(g.oldalfal.kinyulas, g.oldalfal.tav), 0)}°</span>
                                 : <Mezo rovid cim="vagy szög" sugo="1.3. ábra"><Szam ertek={a.fuggoleges ?? 0} egyseg="°" valt={(v) => all('fuggoleges', v)} /></Mezo>}
                             </div>
                           </fieldset>}
                           <fieldset class="gep-csoport"><legend>Eredmény</legend>
                             <Mezo rovid cim="További tényező" sugo="kézi szorzó (1 = nincs)"><Szam ertek={f.arnyekolas ?? 1} lepes={0.05} min={0} valt={(v) => fvCs((x) => { x.arnyekolas = Math.min(1, Math.max(0, v)); if (x.arnyekolas === 1) delete x.arnyekolas; })} /></Mezo>
-                            <p class="halkabb" style="margin:6px 0 0">F<sub>árny</sub> = F<sub>h</sub>·F<sub>v</sub>·F<sub>f</sub> havonta (6.25, 2. függ. 1.3). Fűtési hónapok átlaga <strong>{sz(atl(t?.F, fut), 2)}</strong>, nyári (hűtési) <strong>{sz(atl(t?.FH, nyar), 2)}</strong>{szintek.length > 1 ? ` – ${szintek.length} szint átlaga` : ''}.</p>
+                            <p class="halkabb" style="margin:6px 0 0">{pontos ? <>Pontos módszer (napmozgás, sugárkövetés).</> : <>F<sub>árny</sub> = F<sub>h</sub>·F<sub>v</sub>·F<sub>f</sub> havonta (6.25, 2. függ. 1.3).</>} Fűtési hónapok átlaga <strong>{sz(atl(t?.F, fut), 2)}</strong>, nyári (hűtési) <strong>{sz(atl(t?.FH, nyar), 2)}</strong>{szintek.length > 1 ? ` – ${szintek.length} szint átlaga` : ''}.</p>
                             <button class="gomb halk-gomb semleges" style="margin-top:6px" onClick={() => setArnyNyitva(null)}>Kész</button>
                           </fieldset>
                         </div>

@@ -65,3 +65,36 @@ describe('referenciaépület', () => {
     expect(atl(tel)).toBeLessThan(atl(ref));
   });
 });
+
+describe('pontos módszer (napmozgás)', () => {
+  const pp = (obj: Projekt['benapozas']) => { const p = projekt(obj); (p as { meta: unknown }).meta = { koordinata: { lat: 47.5, lon: 19 } }; return p; };
+  it('akadály nélkül 1', () => {
+    const p = pp({ modszer: 'pontos', objektumok: [{ id: 'o', nev: 'ház', tipus: 'epulet', tajolasok: ['É'], tavolsag: 5, magassag: 20 }] });
+    expect(benapozasArnyek(p, ablak('h1')).F.every((x) => Math.abs(x - 1) < 1e-9)).toBe(true);
+  });
+  it('szemközti épület: télen a direkt sugárzás kiesik, csak a látható égbolt és a talaj marad', () => {
+    const obj = { objektumok: [{ id: 'o', nev: 'ház', tipus: 'epulet' as const, tajolasok: ['D' as const], tavolsag: 10, magassag: 9 }] };
+    const t0 = performance.now();
+    const Fp = benapozasArnyek(pp({ ...obj, modszer: 'pontos' }), ablak('h1')).F;
+    const ido = performance.now() - t0;
+    const Fe = benapozasArnyek(pp(obj), ablak('h1')).F;
+    console.log('pontos', Fp.map((x) => x.toFixed(2)).join(' '), '\negysz.', Fe.map((x) => x.toFixed(2)).join(' '), `\n${ido.toFixed(0)} ms`);
+    expect(Fp[0]!).toBeLessThan(Fp[5]!);
+    // január, D, 37,8°-os akadály: a nap delelése ~19° → a direkt kiesik; F ≈ (látható égbolt · D + R) / (B + D + R) ≈ 0,15
+    expect(Fp[0]!).toBeGreaterThan(0.1); expect(Fp[0]!).toBeLessThan(0.25);
+    expect(Fp[5]!).toBeGreaterThan(0.6);
+    expect(atl(Fp)).toBeLessThan(atl(Fe)); // a 6.25 táblázatai engedékenyebbek
+    expect(ido).toBeLessThan(1500);
+  });
+  it('előtető nyáron jobban árnyékol; lombhullató fa télen kevésbé', () => {
+    const e = benapozasArnyek(pp({ modszer: 'pontos', objektumok: [] }), ablak('h1', { benapozas: { eloteto: { kinyulas: 1, tav: 0.2 } } })).F;
+    console.log('előtető', e.map((x) => x.toFixed(2)).join(' '));
+    expect(e[5]!).toBeLessThan(e[0]!);
+    const fa = benapozasArnyek(pp({ modszer: 'pontos', objektumok: [{ id: 'o', nev: 'fa', tipus: 'lombhullato', tajolasok: ['D'], tavolsag: 5, magassag: 10, szelesseg: 8 }] }), ablak('h1')).F;
+    console.log('fa', fa.map((x) => x.toFixed(2)).join(' '));
+    expect(fa[0]!).toBeGreaterThan(fa[6]!);
+    // oldalra tolt fa (jobbra 15 m) kevésbé árnyékol
+    const fa2 = benapozasArnyek(pp({ modszer: 'pontos', objektumok: [{ id: 'o', nev: 'fa', tipus: 'lombhullato', tajolasok: ['D'], tavolsag: 5, magassag: 10, szelesseg: 8, eltolas: 15 }] }), ablak('h1')).F;
+    expect(atl(fa2)).toBeGreaterThan(atl(fa));
+  });
+});
