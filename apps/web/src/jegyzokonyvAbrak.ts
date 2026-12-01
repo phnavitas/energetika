@@ -5,7 +5,7 @@
 import { mintaJel, retegJel, retegMinta, type Tegl } from './abrak/retegJel';
 import type { Sraffozas } from './katalogus';
 
-const SZ = { tus: '#1D2B33', sraff: '#7A878D', halk: '#4B5A61', halkabb: '#75848A', vonal: '#C9D1CF', vonal2: '#E1E6E4', jo: '#2F8F5B', rossz: '#C2362F' };
+const SZ = { tus: '#1D2B33', sraff: '#A2ADB2', halk: '#4B5A61', halkabb: '#75848A', vonal: '#C9D1CF', vonal2: '#E1E6E4', jo: '#2F8F5B', rossz: '#C2362F' };
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const szam = (v: number, t = 0) => v.toLocaleString('hu-HU', { minimumFractionDigits: t, maximumFractionDigits: t }).replace('\u2212', '-');
 const txt = (x: number, y: number, s: string, o: { m?: number; szin?: string; b?: boolean; a?: 'start' | 'middle' | 'end' } = {}) =>
@@ -134,9 +134,9 @@ export function retegrendSvg(retegek: { dCm: number; R: number; sraffozas?: stri
       const jel = minta === sraff ? retegJel(sraff, nagy, fugg) : null;
       const mj = jel ? null : mintaJel(minta, nagy);
       s += `<clipPath id="r${azon}${i}"><rect ${rect}/></clipPath><g clip-path="url(#r${azon}${i})"><g transform="scale(${k})">`;
-      if (jel) s += `<path d="${jel}" fill="none" stroke="${SZ.sraff}" stroke-width="${sraff.startsWith('hoszigeteles') ? 0.95 : 0.7}"/>`;
-      if (mj?.vonal) s += `<path d="${mj.vonal}" fill="none" stroke="${SZ.sraff}" stroke-width="0.7"/>`;
-      for (const [cx, cy, rr] of mj?.pont ?? []) s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rr * 1.4).toFixed(2)}" fill="${SZ.sraff}"/>`;
+      if (jel) s += `<path d="${jel}" fill="none" stroke="${SZ.sraff}" stroke-width="${sraff.startsWith('hoszigeteles') ? 0.6 : 0.45}"/>`;
+      if (mj?.vonal) s += `<path d="${mj.vonal}" fill="none" stroke="${SZ.sraff}" stroke-width="0.45"/>`;
+      for (const [cx, cy, rr] of mj?.pont ?? []) s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rr * 1.15).toFixed(2)}" fill="${SZ.sraff}"/>`;
       s += '</g></g>';
     }
     s += `<rect ${rect} fill="none" stroke="${SZ.tus}" stroke-width="0.35"/>`;
