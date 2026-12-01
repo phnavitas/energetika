@@ -588,3 +588,18 @@ input.szammezo.kifejezes { text-decoration: underline dotted var(--tus-3); text-
 .lepesek li.al button { padding-left: 22px; }
 .lepesek li.al .szam { color: var(--tus-3); }
 .allapot.figy-szoveg { color: var(--figyel); }
+
+/* Szerkezetkönyvtár (Rétegrendek): tömör, rendezett rétegek */
+.tipikus { display: flex; flex-direction: column; gap: 8px; }
+.tipikus-szuro > .mezo:first-child { flex: 0 1 auto; min-width: 0; max-width: none; }
+.tipikus-leiras { margin: 0; max-width: 110ch; }
+.tipikus-tabla td { vertical-align: top; }
+.tipikus-tabla td.tipikus-nev { min-width: 22ch; max-width: 40ch; }
+.retegek-mini { list-style: none; margin: 0; padding: 0; counter-reset: rm; display: grid; grid-template-columns: auto auto; column-gap: 10px; font-size: 13px; line-height: 1.35; min-width: 26ch; }
+.retegek-mini li { display: contents; }
+.retegek-mini li > span:first-child { counter-increment: rm; }
+.retegek-mini li > span:first-child::before { content: counter(rm) '. '; color: var(--tus-3); font-variant-numeric: tabular-nums; }
+.retegek-mini li > span:last-child { text-align: right; color: var(--tus-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tipikus-szig { display: flex; flex-direction: column; gap: 4px; min-width: 18ch; }
+.tipikus-szig select { max-width: 26ch; }
+.tipikus-szakasz { margin-top: 24px; }

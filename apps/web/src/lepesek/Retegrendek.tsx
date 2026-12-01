@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { kovetelmeny, szerkezetSablon as SS } from '@mag/index';
 import { Metszet, abraFfOlvas, abraFfIr } from '../abrak/Metszet';
+import { TipikusSzerkezetek } from './TipikusSzerkezetek';
 import { GlaserAbra } from '../abrak/Glaser';
 import { glaser, glaserNemErtelmezheto, muAlap, GLASER_ALAP, type GlaserFeltetel } from '../paradiffuzio';
 import { useTavoli, KonyvtarbaGomb } from '../fiok';
@@ -81,6 +82,7 @@ export function RetegrendekLepes({ p, modosit }: { p: Projekt; modosit: Modosit 
   }
 
   return (
+    <>
     <div class="ketoszlop">
       <div style="display:flex;flex-direction:column;gap:12px">
         {(() => { const h = retegrendHibak(p); return h.length > 0 && <div class="hiba-doboz"><strong>{h.length} rétegrend hiányos</strong> – amíg nem javítod, az energetikai számítás nem fut le:
@@ -123,6 +125,12 @@ export function RetegrendekLepes({ p, modosit }: { p: Projekt; modosit: Modosit 
         <div class="kartya halk">Válassz rétegrendet a listából, vagy vegyél fel újat.</div>
       )}
     </div>
+    {/* meglévő épület tipikus szerkezetei és az iroda mentett szerkezetei (az Épület lépésből ide került, 2026-12-01) */}
+    <details class="szakasz osszecsukhato tipikus-szakasz" open={p.meta.kovetelmenySzint !== 'kozel_nulla' && !p.retegrendek.length}>
+      <summary><h2>Szerkezetkönyvtár: meglévő épület tipikus szerkezetei, irodai szerkezetek</h2><span class="halkabb">építés éve: {p.meta.epitesiEv} · TABULA HU, panelházak, iroda</span></summary>
+      <TipikusSzerkezetek p={p} modosit={modosit} konyvtarbol={konyvtarbol} megnyit={setAktivId} />
+    </details>
+    </>
   );
 }
 
