@@ -68,7 +68,7 @@ function tabla(fej: string[], sorok: (string | TableCell)[][], szelessegek?: (st
 
 const megfelel = (ok: boolean | null) => (ok === null ? { text: '–' } : { text: ok ? 'megfelel' : 'nem felel meg', color: ok ? SZIN.jo : SZIN.rossz, bold: true });
 
-export async function jegyzokonyvPdf(p: Projekt, e: EpuletEredmeny, atal: Atalakitas, opt: { helyisegLista?: boolean; retegrendAbra?: boolean } = {}): Promise<Uint8Array> {
+export async function jegyzokonyvPdf(p: Projekt, e: EpuletEredmeny, atal: Atalakitas, opt: { helyisegLista?: boolean; retegrendAbra?: boolean; /** fekete-fehér ábrák (sraffozással) */ abraFf?: boolean } = {}): Promise<Uint8Array> {
   const pdfMake = (await import('pdfmake/build/pdfmake')).default;
   const vfs = (await import('pdfmake/build/vfs_fonts')).default as unknown as Record<string, string>;
   pdfMake.vfs = vfs;
@@ -213,7 +213,9 @@ export async function jegyzokonyvPdf(p: Projekt, e: EpuletEredmeny, atal: Atalak
       ['', { text: `Rsi + Rse = ${f(er.Rsi)} + ${f(er.Rse)}`, color: SZIN.halk }, '', '', f(er.Rsi + er.Rse, 3)],
     ], [14, '*', 40, 45, 50], [2, 3, 4]);
     if (opt.retegrendAbra) {
-      const svg = retegrendSvg(r.retegek.map((x, i) => ({ dCm: x.dCm, R: er!.retegR[i] ?? 0, sraffozas: anyag(x.anyagId)?.sraffozas, legreteg: !!x.legreteg })), er.Rsi, er.Rse, 20, -13, 170, 92, r.szerep === 'padlo' || r.kovetelmenyKod === 'talajjal_erintkezo_fal');
+      const vizsz = r.hoaramIrany !== 'vizszintes';
+      const svg = retegrendSvg(r.retegek.map((x, i) => ({ dCm: x.dCm, R: er!.retegR[i] ?? 0, sraffozas: anyag(x.anyagId)?.sraffozas, legreteg: !!x.legreteg, nev: anyag(x.anyagId)?.nev ?? x.nev })), er.Rsi, er.Rse, 20, -13, 170, vizsz ? 110 : 92, r.szerep === 'padlo' || r.kovetelmenyKod === 'talajjal_erintkezo_fal',
+        { irany: r.hoaramIrany, ff: !!opt.abraFf, azon: r.id.replace(/[^a-z0-9]/gi, '').slice(0, 10) });
       blokk.push({ columns: [{ width: '*', stack: [retegTabla] }, { width: 170, svg, margin: [8, 0, 0, 0] }] } as Content);
     } else blokk.push(retegTabla);
     const min = kn?.ertekelesiSor ? kovetelmeny.szerkezetMinosites(kn.ertekelesiSor, er.U) : null;

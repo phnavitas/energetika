@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { abraFfOlvas, abraFfIr } from '../abrak/Metszet';
 import type { EpuletEredmeny } from '@mag/index';
 import { feltoltesiXml, XmlKodHianyzik } from '@export/xml';
 import { Osztalyskala, HaviMerleg } from '../abrak/Eredmenyabrak';
@@ -17,7 +18,8 @@ import { letolt, projektFajlba } from '../letoltes';
 
 export function EredmenyLepes({ p, e, g, atal, hibak, modosit, rogzit, resz = 'eredmeny' }: { resz?: 'eredmeny' | 'tanusitvany'; p: Projekt; e: EpuletEredmeny | null; g: Geometria; atal: Atalakitas; hibak: string[]; modosit: Modosit; rogzit?: () => Promise<string> }) {
   const [helyisegLista, setHelyisegLista] = useState(false);
-  const [retegrendAbra, setRetegrendAbra] = useState(false);
+  const [retegrendAbra, setRetegrendAbra] = useState(true);
+  const [abraFf, setAbraFf] = useState(abraFfOlvas());
   const [pdfFut, setPdfFut] = useState(false);
   const [xmlHiba, setXmlHiba] = useState<string | null>(null);
   const [rogzitve, setRogzitve] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export function EredmenyLepes({ p, e, g, atal, hibak, modosit, rogzit, resz = 'e
     if (p.meta.rendeltetes === 'egyeb') { setXmlHiba('Egyéb (nem lakó) rendeltetésű épület e-tanúsítás XML-je még nem készíthető: a rendeltetés és épületkategória XSD-kódjait a Lechner-féle sémából még nem ellenőriztük. A számítási jegyzőkönyv (PDF) elkészíthető.'); return; }
     try {
       setPdfFut(true);
-      const pdf = base64(await jegyzokonyvPdf(p, e!, atal, { helyisegLista, retegrendAbra }));
+      const pdf = base64(await jegyzokonyvPdf(p, e!, atal, { helyisegLista, retegrendAbra, abraFf }));
       setPdfFut(false);
       const x = feltoltesiXml(e!, {
         megrendelo: p.meta.megrendelo,
@@ -81,7 +83,7 @@ export function EredmenyLepes({ p, e, g, atal, hibak, modosit, rogzit, resz = 'e
           <button class="gomb fo" disabled={pdfFut || !pr.jogosult} title={pr.jogosult ? undefined : ZAR_SZOVEG} onClick={xml}>{pr.jogosult ? '' : '🔒 '}XML előnézet letöltése</button>
           <button class="gomb" disabled={pdfFut || !pr.jogosult} title={pr.jogosult ? undefined : ZAR_SZOVEG} onClick={async () => {
             setXmlHiba(null); setPdfFut(true);
-            try { const b = await jegyzokonyvPdf(p, e!, atal, { helyisegLista, retegrendAbra }); setXmlHiba(await letolt(`${(p.meta.nev || 'projekt').replace(/[^\p{L}\p{N} _-]/gu, '')}-energetikai-szamitas.pdf`, b, 'application/pdf')); }
+            try { const b = await jegyzokonyvPdf(p, e!, atal, { helyisegLista, retegrendAbra, abraFf }); setXmlHiba(await letolt(`${(p.meta.nev || 'projekt').replace(/[^\p{L}\p{N} _-]/gu, '')}-energetikai-szamitas.pdf`, b, 'application/pdf')); }
             catch (err) { setXmlHiba(`A jegyzőkönyv nem készült el: ${(err as Error).message}`); }
             finally { setPdfFut(false); }
           }}>{pr.jogosult ? '' : '🔒 '}{pdfFut ? 'Jegyzőkönyv készül…' : 'Számítási jegyzőkönyv (PDF)'}</button>
@@ -89,6 +91,10 @@ export function EredmenyLepes({ p, e, g, atal, hibak, modosit, rogzit, resz = 'e
         </div>
         <label class="jelolo" style="margin-top:8px;font-size:13px"><input type="checkbox" checked={helyisegLista} onChange={(ev) => setHelyisegLista((ev.target as HTMLInputElement).checked)} /> Helyiségenkénti hőszükséglet-lista a jegyzőkönyvbe (alapból csak az összesítés kerül bele)</label>
         <label class="jelolo" style="margin-top:4px;font-size:13px"><input type="checkbox" checked={retegrendAbra} onChange={(ev) => setRetegrendAbra((ev.target as HTMLInputElement).checked)} /> Rétegrendek kis metszetrajza hőmérséklet-lefutással</label>
+        {retegrendAbra && <span class="kapcsolo-par" style="margin:4px 0 0 24px" role="group" aria-label="A metszetrajzok színezése">
+          <button class={`gomb kis-gomb${!abraFf ? ' aktiv-gomb' : ' halk-gomb semleges'}`} aria-pressed={!abraFf} onClick={() => { abraFfIr(false); setAbraFf(false); }}>Színes</button>
+          <button class={`gomb kis-gomb${abraFf ? ' aktiv-gomb' : ' halk-gomb semleges'}`} aria-pressed={abraFf} onClick={() => { abraFfIr(true); setAbraFf(true); }}>Fekete-fehér (sraffozással)</button>
+        </span>}
         {!pr.jogosult && <p class="halkabb" style="margin-top:8px;color:var(--figyel)">{ZAR_SZOVEG} <button class="link-gomb" onClick={pr.szerkeszt}>Szám megadása a profilban</button></p>}
         {xmlHiba && <div class="hiba-doboz" style="margin-top:12px">{xmlHiba}</div>}
         {rogzitve && <div class="siker-doboz" style="margin-top:12px">{rogzitve}</div>}

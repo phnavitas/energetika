@@ -16,6 +16,8 @@ import { useState } from 'preact/hooks';
 import { anyag, type Sraffozas } from '../katalogus';
 import { homersekletLefutas, type Retegrend } from '../modell';
 import { sz } from '../ui';
+import { retegJel, retegMinta, type Tegl } from './retegJel';
+export { retegJel };
 
 function Mintak() {
   const s = 'var(--sraff)';
@@ -53,64 +55,15 @@ function Mintak() {
   );
 }
 
-/** Téglalap a képernyőn. */
-type Tegl = { x: number; y: number; w: number; h: number };
+/** Az ábrák színes / fekete-fehér módja (böngészőnként megjegyezve; a jegyzőkönyv is ezt kínálja fel). */
+const FF_KULCS = 'navitherm.abraFf';
+export function abraFfOlvas(): boolean { try { return localStorage.getItem(FF_KULCS) === '1'; } catch { return false; } }
+export function abraFfIr(v: boolean) { try { localStorage.setItem(FF_KULCS, v ? '1' : '0'); } catch { /* */ } }
 
-/**
- * A réteg irányához igazodó jelölés útvonala (szálas / hab hőszigetelés, fa, burkolat), null: mintával töltött réteg.
- * `fugg`: a réteg függőleges (fal) – a réteg hossza függőleges, a vastagsága vízszintes.
- */
-export function retegJel(sraff: Sraffozas | 'xps', t: Tegl, fugg: boolean): string | null {
-  // helyi koordináták: u a réteg mentén, v a vastagságban
-  const L = fugg ? t.h : t.w, D = fugg ? t.w : t.h;
-  const pt = (u: number, v: number) => (fugg ? `${(t.x + v).toFixed(1)} ${(t.y + u).toFixed(1)}` : `${(t.x + u).toFixed(1)} ${(t.y + D - v).toFixed(1)}`);
-  if (D < 3) return null;
-  if (sraff === 'hoszigeteles_szalas') {
-    // szálas hőszigetelés (DIN 1356-1 / MSZ): a két szélen felváltva körívek (csepp alak); egy csepp két nyakából a
-    // vonalak a szemközti oldal szomszédos cseppjeihez futnak, a csepp előtt keresztezve egymást – egy hullám a teljes
-    // vastagságban
-    const R = D * 0.2, s = D * 0.2, g = Math.PI / 2; // a nyak a két szomszédos csepp érintési pontján: a vonalak ott találkoznak, nem kereszteznek
-    let p = '';
-    for (let k = -1; (k - 1) * s < L + R; k++) {
-      const also = k % 2 === 0; const cu = k * s, cv = also ? R : D - R, be = also ? 1 : -1;
-      // a ferde vonal pontosan fél osztásnyit lép (meredek): az egyik oldalon a csepp hátsó nyakán be, elsőn ki, a
-      // másikon fordítva – így a vonalak a csepp előtt keresztezik egymást
-      const elore = Math.atan2(be * Math.cos(g), Math.sin(g)), hatra = Math.atan2(be * Math.cos(g), -Math.sin(g)), aSzel = Math.atan2(-be, 0);
-      const aBe = also ? hatra : elore, aKi = also ? elore : hatra;
-      const n = (v: number) => ((v % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-      let d = n(aKi - aBe); if (!(n(aSzel - aBe) <= d)) d -= 2 * Math.PI;
-      for (let i = 0; i <= 20; i++) { const a = aBe + (d * i) / 20; p += `${p ? ' L' : 'M'} ${pt(cu + R * Math.cos(a), cv + R * Math.sin(a))}`; }
-    }
-    return p;
-  }
-  if (sraff === 'xps') {
-    // extrudált polisztirol: kettős (kereszt) ferde vonalkázás
-    return null;
-  }
-  if (sraff === 'hoszigeteles_hab') {
-    // cikcakk a teljes vastagságban
-    const lep = Math.max(4, Math.min(D * 0.8, 24));
-    let p = `M ${pt(0, 0.5)}`;
-    for (let u = lep / 2, i = 1; u <= L + lep / 2; u += lep / 2, i++) p += ` L ${pt(u, i % 2 ? D - 0.5 : 0.5)}`;
-    return p;
-  }
-  if (sraff === 'fa') {
-    // évgyűrűk a réteg mentén (hosszmetszet): enyhén hullámzó párhuzamos vonalak
-    const db = Math.max(1, Math.min(4, Math.floor(D / 5)));
-    let p = '';
-    for (let k = 1; k <= db; k++) { const v = (D * k) / (db + 1); p += ` M ${pt(0, v)}`; for (let u = 0; u < L; u += 16) p += ` Q ${pt(u + 8, v + (k % 2 ? 1.6 : -1.6))} ${pt(u + 16, v)}`; }
-    return p;
-  }
-  if (sraff === 'burkolat') {
-    // a rétegre merőleges osztás (lapok, hézagok)
-    let p = '';
-    for (let u = 8; u < L; u += 12) p += ` M ${pt(u, 0)} L ${pt(u, D)}`;
-    return p;
-  }
-  return null;
-}
-
-export function Metszet(p: { r: Retegrend; thetaI?: number; thetaE?: number; kijelolt?: string | null; jelol?: (id: string | null) => void }) {
+export function Metszet(p: { r: Retegrend; thetaI?: number; thetaE?: number; kijelolt?: string | null; jelol?: (id: string | null) => void;
+  /** fekete-fehér: csak a program anyagjelölése (sraffozás), színek nélkül */ ff?: boolean }) {
+  const ff = !!p.ff;
+  const meleg = ff ? 'var(--tus)' : 'var(--meleg)', hideg = ff ? 'var(--tus)' : 'var(--hideg)';
   const thetaI = p.thetaI ?? 20, thetaE = p.thetaE ?? -13;
   const [hover, setHover] = useState<number | null>(null);
   if (!p.r.retegek.length) {
@@ -171,29 +124,25 @@ export function Metszet(p: { r: Retegrend; thetaI?: number; thetaE?: number; kij
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Rétegrend metszet: ${p.r.retegek.length} réteg, felületi hőmérséklet belül ${sz(lef.thetaSi, 1)} °C`}>
         <Mintak />
         {/* belső / külső tér */}
-        <rect x={zb.x} y={zb.y} width={zb.w} height={zb.h} fill="var(--meleg)" opacity="0.07" />
-        <rect x={zk.x} y={zk.y} width={zk.w} height={zk.h} fill={talajos ? 'url(#p-talaj)' : 'var(--hideg)'} opacity={talajos ? 0.45 : 0.08} />
+        {!ff && <rect x={zb.x} y={zb.y} width={zb.w} height={zb.h} fill="var(--meleg)" opacity="0.07" />}
+        {(!ff || talajos) && <rect x={zk.x} y={zk.y} width={zk.w} height={zk.h} fill={talajos ? 'url(#p-talaj)' : 'var(--hideg)'} opacity={talajos ? (ff ? 0.7 : 0.45) : 0.08} />}
         {fugg ? <>
           <text x={BAL / 2} y={H - LENT + 20} text-anchor="middle" font-size="13" fill="var(--tus-2)">belül</text>
           <text x={W - JOBB / 2} y={H - LENT + 20} text-anchor="middle" font-size="13" fill="var(--tus-2)">{kulsoNev}</text>
-          <text x={BAL / 2} y={FENT - 10} text-anchor="middle" font-size="13" fill="var(--meleg)" font-weight="650">{sz(thetaI, 0)} °C</text>
-          <text x={W - JOBB / 2} y={FENT - 10} text-anchor="middle" font-size="13" fill="var(--hideg)" font-weight="650">{sz(thetaE, 0)} °C</text>
+          <text x={BAL / 2} y={FENT - 10} text-anchor="middle" font-size="13" fill={meleg} font-weight="650">{sz(thetaI, 0)} °C</text>
+          <text x={W - JOBB / 2} y={FENT - 10} text-anchor="middle" font-size="13" fill={hideg} font-weight="650">{sz(thetaE, 0)} °C</text>
         </> : <>
-          <text x={8} y={zb.y + zb.h / 2 + 5} font-size="13" fill="var(--tus-2)">belül <tspan fill="var(--meleg)" font-weight="650">{sz(thetaI, 0)} °C</tspan></text>
-          <text x={8} y={zk.y + zk.h / 2 + 5} font-size="13" fill="var(--tus-2)">{kulsoNev} <tspan fill="var(--hideg)" font-weight="650">{sz(thetaE, 0)} °C</tspan></text>
+          <text x={8} y={zb.y + zb.h / 2 + 5} font-size="13" fill="var(--tus-2)">belül <tspan fill={meleg} font-weight="650">{sz(thetaI, 0)} °C</tspan></text>
+          <text x={8} y={zk.y + zk.h / 2 + 5} font-size="13" fill="var(--tus-2)">{kulsoNev} <tspan fill={hideg} font-weight="650">{sz(thetaE, 0)} °C</tspan></text>
         </>}
 
         {p.r.retegek.map((x, i) => {
           const a = anyag(x.anyagId);
           const nev = a?.nev ?? x.nev ?? '';
-          const vasbeton = a?.sraffozas === 'beton' && /vasbeton|vb\.|monolit/i.test(nev);
-          const talaj = /kavics|homok|zúzott|talaj|feltöltés/i.test(nev);
-          const xps = /xps|extrud/i.test(nev);
-          const sraff: Sraffozas = x.legreteg ? 'legreteg' : a?.sraffozas ?? (/gyapot|cellul|szálas/i.test(nev) ? 'hoszigeteles_szalas' : /szigetel|eps|xps|pir/i.test(nev) ? 'hoszigeteles_hab' : 'vakolat');
+          const { sraff, minta } = retegMinta(nev, a?.sraffozas, !!x.legreteg);
           const kij = p.kijelolt === x.id || hover === i;
           const t = sav(mely[i]!, mely[i + 1]!);
-          const jel = vasbeton || talaj || xps ? null : retegJel(sraff, t, fugg);
-          const minta = vasbeton ? 'vasbeton' : talaj ? 'talaj' : xps ? 'xps' : sraff;
+          const jel = minta !== sraff ? null : retegJel(sraff, t, fugg);
           const vastagPx = fugg ? t.w : t.h;
           return (
             <g onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => p.jelol?.(x.id)} style="cursor:pointer">
@@ -203,7 +152,7 @@ export function Metszet(p: { r: Retegrend; thetaI?: number; thetaE?: number; kij
                 ? (fugg ? <rect x={t.x + t.w / 2 - 1.5} y={t.y} width="3" height={t.h} fill="var(--sraff)" /> : <rect x={t.x} y={t.y + t.h / 2 - 1.5} width={t.w} height="3" fill="var(--sraff)" />)
                 : jel ? (
                   <g clip-path={`url(#mz-${i})`}>
-                    {sraff.startsWith('hoszigeteles') && <rect x={t.x} y={t.y} width={t.w} height={t.h} fill="var(--sraff-hab)" opacity="0.18" />}
+                    {!ff && sraff.startsWith('hoszigeteles') && <rect x={t.x} y={t.y} width={t.w} height={t.h} fill="var(--sraff-hab)" opacity="0.18" />}
                     <path d={jel} fill="none" stroke="var(--sraff)" stroke-width={sraff.startsWith('hoszigeteles') ? 0.9 : 0.7} />
                   </g>
                 )
@@ -224,17 +173,17 @@ export function Metszet(p: { r: Retegrend; thetaI?: number; thetaE?: number; kij
           const [fx, fy] = pont(fagyM, 0);
           return fugg ? (
             <g>
-              <line x1={fx} x2={fx} y1={FENT} y2={H - LENT} stroke="var(--hideg)" stroke-dasharray="3 3" stroke-width="1" />
-              <text x={fx} y={H - LENT + 54} text-anchor="middle" font-size="12" fill="var(--hideg)">0 °C</text>
+              <line x1={fx} x2={fx} y1={FENT} y2={H - LENT} stroke={hideg} stroke-dasharray="3 3" stroke-width="1" />
+              <text x={fx} y={H - LENT + 54} text-anchor="middle" font-size="12" fill={hideg}>0 °C</text>
             </g>
           ) : (
             <g>
-              <line x1={BAL} x2={W - JOBB} y1={fy} y2={fy} stroke="var(--hideg)" stroke-dasharray="3 3" stroke-width="1" />
-              <text x={W - JOBB + 56} y={fy + 4} font-size="12" fill="var(--hideg)">0 °C</text>
+              <line x1={BAL} x2={W - JOBB} y1={fy} y2={fy} stroke={hideg} stroke-dasharray="3 3" stroke-width="1" />
+              <text x={W - JOBB + 56} y={fy + 4} font-size="12" fill={hideg}>0 °C</text>
             </g>
           );
         })()}
-        <path d={vonal} fill="none" stroke={`url(#${grad})`} stroke-width="2.5" stroke-linejoin="round" />
+        <path d={vonal} fill="none" stroke={ff ? 'var(--tus)' : `url(#${grad})`} stroke-width={ff ? 1.8 : 2.5} stroke-linejoin="round" />
         {lef.pontok.map((q, i) => { const [cx, cy] = pont(mely[i]!, q.theta); return <circle cx={cx} cy={cy} r="3" fill="var(--lap)" stroke="var(--tus)" stroke-width="1.2" />; })}
       </svg>
       {hover !== null && (() => {

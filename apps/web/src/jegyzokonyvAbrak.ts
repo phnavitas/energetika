@@ -2,6 +2,9 @@
  * A számítási jegyzőkönyv ábrái SVG-ként (pdfmake `svg` elem): havi energiamérleg, hőveszteség megoszlása,
  * primerenergia felhasználási célonként, szoláris nyereség tájolásonként, szerkezetek U-értéke a követelményhez képest.
  */
+import { mintaJel, retegJel, retegMinta, type Tegl } from './abrak/retegJel';
+import type { Sraffozas } from './katalogus';
+
 const SZ = { tus: '#1D2B33', halk: '#4B5A61', halkabb: '#75848A', vonal: '#C9D1CF', vonal2: '#E1E6E4', jo: '#2F8F5B', rossz: '#C2362F' };
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const szam = (v: number, t = 0) => v.toLocaleString('hu-HU', { minimumFractionDigits: t, maximumFractionDigits: t }).replace('\u2212', '-');
@@ -90,42 +93,78 @@ const RETEG_SZIN: Record<string, string> = {
   hoszigeteles_hab: '#F2D27E', hoszigeteles_szalas: '#E9C46A', vakolat: '#E3DCCF',
 };
 /**
- * Rétegrend kis metszetrajza (belül balra, kívül jobbra, a rétegek vastagság szerint) a hőmérséklet-lefutással
- * (θi belső, θe külső méretezési hőmérséklet, állandósult állapot).
+ * Rétegrend kis metszetrajza a hőmérséklet-lefutással (θi belső, θe külső méretezési hőmérséklet, állandósult állapot).
+ * Falnál a rétegek függőlegesek (belül balra, kívül jobbra); födémnél, tetőnél, padlónál vízszintesek, ahogy a metszeten:
+ * felfelé irányuló hőáramnál (födém, tető) a belső tér alul, lefelé irányulónál (padló) felül.
+ * `ff`: fekete-fehér – a program anyagjelölésével (sraffozás, mint a képernyőn), különben színes kitöltés.
  */
-export function retegrendSvg(retegek: { dCm: number; R: number; sraffozas?: string; legreteg?: boolean }[], Rsi: number, Rse: number, thetaI = 20, thetaE = -13, W = 170, H = 92, talaj = false): string {
-  const bal = 22, jobb = 22, fent = 8, lent = 14;
+export function retegrendSvg(retegek: { dCm: number; R: number; sraffozas?: string; legreteg?: boolean; nev?: string }[], Rsi: number, Rse: number, thetaI = 20, thetaE = -13, W = 170, H = 92, talaj = false,
+  o: { irany?: 'vizszintes' | 'felfele' | 'lefele'; ff?: boolean; azon?: string } = {}): string {
+  const fugg = (o.irany ?? 'vizszintes') === 'vizszintes', belulAlul = o.irany === 'felfele';
+  const bal = fugg ? 22 : 30, jobb = fugg ? 22 : 30, fent = fugg ? 8 : 10, lent = fugg ? 14 : 10;
   const d = retegek.map((r) => Math.max(0, r.dCm));
   const ossz = d.reduce((t, x) => t + x, 0) || 1;
   // a vékony rétegek is látsszanak: legalább 1,6 pt
-  const pw = W - bal - jobb, minW = 1.6;
-  const w0 = d.map((x) => (x / ossz) * pw), kicsi = w0.filter((x) => x < minW).length;
+  const teljes = fugg ? W - bal - jobb : H - fent - lent, minW = 1.6;
+  const w0 = d.map((x) => (x / ossz) * teljes), kicsi = w0.filter((x) => x < minW).length;
   const nagyW = w0.filter((x) => x >= minW).reduce((t, x) => t + x, 0) || 1;
-  const w = w0.map((x) => (x < minW ? minW : (x * (pw - kicsi * minW)) / nagyW));
+  const w = w0.map((x) => (x < minW ? minW : (x * (teljes - kicsi * minW)) / nagyW));
+  const mely = [0]; w.forEach((x, i) => mely.push(mely[i]! + x));
   const Rtot = Rsi + Rse + retegek.reduce((t, r) => t + r.R, 0);
   const q = (thetaI - thetaE) / Rtot;
   const tMin = Math.min(thetaE, 0) - 2, tMax = thetaI + 2;
-  const ph = H - fent - lent, Y = (t: number) => fent + ((tMax - t) / (tMax - tMin)) * ph;
+  const sav = (m0: number, m1: number): Tegl => fugg ? { x: bal + m0, y: fent, w: m1 - m0, h: H - fent - lent }
+    : belulAlul ? { x: bal, y: H - lent - m1, w: W - bal - jobb, h: m1 - m0 } : { x: bal, y: fent + m0, w: W - bal - jobb, h: m1 - m0 };
+  const hoK = (t: number) => (fugg ? fent + ((tMax - t) / (tMax - tMin)) * (H - fent - lent) : bal + ((t - tMin) / (tMax - tMin)) * (W - bal - jobb));
+  const pont = (m: number, t: number) => (fugg ? `${(bal + m).toFixed(2)},${hoK(t).toFixed(2)}` : `${hoK(t).toFixed(2)},${(belulAlul ? H - lent - m : fent + m).toFixed(2)}`);
+  const azon = o.azon ?? Math.random().toString(36).slice(2, 8);
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
-  let x = bal;
-  const xs = [x];
+  const k = 0.42; // a sraffozás léptéke a kis rajzon
   retegek.forEach((r, i) => {
-    const szin = r.legreteg ? '#FFFFFF' : RETEG_SZIN[r.sraffozas ?? ''] ?? '#D7DCDA';
-    s += `<rect x="${x}" y="${fent}" width="${w[i]}" height="${ph}" fill="${szin}" stroke="#FFFFFF" stroke-width="0.4"/>`;
-    x += w[i]!; xs.push(x);
+    const t = sav(mely[i]!, mely[i + 1]!);
+    const rect = `x="${t.x.toFixed(2)}" y="${t.y.toFixed(2)}" width="${t.w.toFixed(2)}" height="${t.h.toFixed(2)}"`;
+    if (!o.ff) { s += `<rect ${rect} fill="${r.legreteg ? '#FFFFFF' : RETEG_SZIN[r.sraffozas ?? ''] ?? '#D7DCDA'}" stroke="#FFFFFF" stroke-width="0.4"/>`; return; }
+    const { sraff, minta } = retegMinta(r.nev ?? '', r.sraffozas as Sraffozas | undefined, !!r.legreteg);
+    s += `<rect ${rect} fill="#FFFFFF"/>`;
+    if (sraff === 'folia') {
+      s += fugg ? `<rect x="${(t.x + t.w / 2 - 0.6).toFixed(2)}" y="${t.y}" width="1.2" height="${t.h}" fill="${SZ.tus}"/>` : `<rect x="${t.x}" y="${(t.y + t.h / 2 - 0.6).toFixed(2)}" width="${t.w}" height="1.2" fill="${SZ.tus}"/>`;
+    } else if (sraff !== 'legreteg') {
+      // a kis rajzon a jelölés léptéke: a vonalakat nagyított téglalapon számoljuk, majd visszakicsinyítjük
+      const nagy: Tegl = { x: t.x / k, y: t.y / k, w: t.w / k, h: t.h / k };
+      const jel = minta === sraff ? retegJel(sraff, nagy, fugg) : null;
+      const mj = jel ? null : mintaJel(minta, nagy);
+      s += `<clipPath id="r${azon}${i}"><rect ${rect}/></clipPath><g clip-path="url(#r${azon}${i})"><g transform="scale(${k})">`;
+      if (jel) s += `<path d="${jel}" fill="none" stroke="${SZ.tus}" stroke-width="${sraff.startsWith('hoszigeteles') ? 1.4 : 1.1}"/>`;
+      if (mj?.vonal) s += `<path d="${mj.vonal}" fill="none" stroke="${SZ.tus}" stroke-width="1.1"/>`;
+      for (const [cx, cy, rr] of mj?.pont ?? []) s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rr * 1.4).toFixed(2)}" fill="${SZ.tus}"/>`;
+      s += '</g></g>';
+    }
+    s += `<rect ${rect} fill="none" stroke="${SZ.tus}" stroke-width="0.35"/>`;
   });
-  s += `<rect x="${bal}" y="${fent}" width="${pw}" height="${ph}" fill="none" stroke="${SZ.halkabb}" stroke-width="0.5"/>`;
-  if (talaj) return s + txt(bal, H - 3, 'belül', { m: 6 }) + txt(W - jobb, H - 3, 'talaj', { m: 6, a: 'end' }) + txt(W / 2, H - 3, `${szam(ossz, 1)} cm`, { m: 6, a: 'middle' }) + '</svg>';
-  // 0 °C vonal
-  if (tMin < 0) s += `<line x1="${bal - 4}" x2="${W - jobb + 4}" y1="${Y(0)}" y2="${Y(0)}" stroke="${SZ.halkabb}" stroke-width="0.4" stroke-dasharray="2 2"/>`;
-  // hőmérséklet-lefutás: levegő → felület (Rsi), rétegenként lineáris, felület → levegő (Rse)
-  let t = thetaI - q * Rsi;
-  const pts: string[] = [`${bal - 12},${Y(thetaI)}`, `${bal},${Y(t)}`];
-  retegek.forEach((r, i) => { t -= q * r.R; pts.push(`${xs[i + 1]},${Y(t)}`); });
-  pts.push(`${W - jobb + 12},${Y(thetaE)}`);
-  s += `<polyline points="${pts.join(' ')}" fill="none" stroke="${SZ.rossz}" stroke-width="1.3"/>`;
-  s += txt(2, Y(thetaI) + 2.5, `${szam(thetaI)}°`, { m: 6.5, szin: SZ.rossz });
-  s += txt(W - 2, Y(thetaE) + 2.5, `${szam(thetaE)}°`, { m: 6.5, szin: SZ.rossz, a: 'end' });
-  s += txt(bal, H - 3, 'belül', { m: 6 }) + txt(W - jobb, H - 3, 'kívül', { m: 6, a: 'end' }) + txt(W / 2, H - 3, `${szam(ossz, 1)} cm`, { m: 6, a: 'middle' });
+  s += `<rect x="${bal}" y="${fent}" width="${W - bal - jobb}" height="${H - fent - lent}" fill="none" stroke="${o.ff ? SZ.tus : SZ.halkabb}" stroke-width="0.5"/>`;
+  const vonalSzin = o.ff ? SZ.tus : SZ.rossz, felirat = o.ff ? SZ.tus : SZ.rossz;
+  const kulsoNev = talaj ? 'talaj' : 'kívül';
+  if (fugg) {
+    if (talaj) return s + txt(bal, H - 3, 'belül', { m: 6 }) + txt(W - jobb, H - 3, 'talaj', { m: 6, a: 'end' }) + txt(W / 2, H - 3, `${szam(ossz, 1)} cm`, { m: 6, a: 'middle' }) + '</svg>';
+    if (tMin < 0) s += `<line x1="${bal - 4}" x2="${W - jobb + 4}" y1="${hoK(0)}" y2="${hoK(0)}" stroke="${SZ.halkabb}" stroke-width="0.4" stroke-dasharray="2 2"/>`;
+  } else if (!talaj && tMin < 0) s += `<line y1="${fent - 4}" y2="${H - lent + 4}" x1="${hoK(0)}" x2="${hoK(0)}" stroke="${SZ.halkabb}" stroke-width="0.4" stroke-dasharray="2 2"/>`;
+  if (!talaj) {
+    // hőmérséklet-lefutás: levegő → felület (Rsi), rétegenként lineáris, felület → levegő (Rse)
+    let t = thetaI - q * Rsi;
+    const pts: string[] = [fugg ? `${bal - 12},${hoK(thetaI)}` : `${hoK(thetaI)},${belulAlul ? H - 1 : 1}`, pont(0, t)];
+    retegek.forEach((r, i) => { t -= q * r.R; pts.push(pont(mely[i + 1]!, t)); });
+    pts.push(fugg ? `${W - jobb + 12},${hoK(thetaE)}` : `${hoK(thetaE)},${belulAlul ? 1 : H - 1}`);
+    s += `<polyline points="${pts.join(' ')}" fill="none" stroke="${vonalSzin}" stroke-width="1.3"/>`;
+  }
+  if (fugg) {
+    s += txt(2, hoK(thetaI) + 2.5, `${szam(thetaI)}°`, { m: 6.5, szin: felirat });
+    s += txt(W - 2, hoK(thetaE) + 2.5, `${szam(thetaE)}°`, { m: 6.5, szin: felirat, a: 'end' });
+    return s + txt(bal, H - 3, 'belül', { m: 6 }) + txt(W - jobb, H - 3, kulsoNev, { m: 6, a: 'end' }) + txt(W / 2, H - 3, `${szam(ossz, 1)} cm`, { m: 6, a: 'middle' }) + '</svg>';
+  }
+  // vízszintes rétegek: bal oldalt a belső és a külső tér neve (+ hőmérséklet), jobbra a vastagság
+  const yBel = belulAlul ? H - 3 : 7, yKul = belulAlul ? 7 : H - 3;
+  s += txt(2, yBel, `belül${talaj ? '' : ` ${szam(thetaI)}°`}`, { m: 6, szin: talaj ? SZ.halk : felirat });
+  s += txt(2, yKul, `${kulsoNev}${talaj ? '' : ` ${szam(thetaE)}°`}`, { m: 6, szin: talaj ? SZ.halk : felirat });
+  s += txt(W - 2, H / 2 + 2, `${szam(ossz, 1)} cm`, { m: 6, a: 'end' });
   return s + '</svg>';
 }

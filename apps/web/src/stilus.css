@@ -581,3 +581,4 @@ input.szammezo.kifejezes { text-decoration: underline dotted var(--tus-3); text-
 .tobbsoros-valaszto:focus-within { outline: 2px solid var(--hideg); outline-offset: 1px; }
 .tobbsoros-valaszto:hover { border-color: var(--tus-3); }
 .tabla th.t-nevret { white-space: nowrap; }
+.kapcsolo-par { display: inline-flex; gap: 4px; }

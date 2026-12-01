@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { kovetelmeny, szerkezetSablon as SS } from '@mag/index';
-import { Metszet } from '../abrak/Metszet';
+import { Metszet, abraFfOlvas, abraFfIr } from '../abrak/Metszet';
 import { GlaserAbra } from '../abrak/Glaser';
 import { glaser, glaserNemErtelmezheto, muAlap, GLASER_ALAP, type GlaserFeltetel } from '../paradiffuzio';
 import { useTavoli, KonyvtarbaGomb } from '../fiok';
@@ -127,6 +127,7 @@ export function RetegrendekLepes({ p, modosit }: { p: Projekt; modosit: Modosit 
 }
 
 function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r: Retegrend) => void) => void; kijelolt: string | null; jelol: (id: string | null) => void; torol: () => void }) {
+  const [ff, setFf] = useState(abraFfOlvas());
   const o = osszegzes(r);
   const megfelel = o.e && o.k ? o.e.U <= o.k.Umax + 1e-9 : null;
   const ANYAGOK = anyagLista();
@@ -168,11 +169,15 @@ function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r
             </p>
           </div>
           <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+            <div class="kapcsolo-par" role="group" aria-label="Ábra színezése">
+              <button class={`gomb kis-gomb${!ff ? ' aktiv-gomb' : ' halk-gomb semleges'}`} aria-pressed={!ff} onClick={() => { abraFfIr(false); setFf(false); }}>Színes</button>
+              <button class={`gomb kis-gomb${ff ? ' aktiv-gomb' : ' halk-gomb semleges'}`} aria-pressed={ff} onClick={() => { abraFfIr(true); setFf(true); }}>Fekete-fehér</button>
+            </div>
             {o.k && megfelel !== null && <span class={`jel ${megfelel ? 'jo' : 'rossz'}`}>{megfelel ? 'Megfelel' : 'Nem felel meg'}: U ≤ {kov(o.k.Umax)} W/m²K</span>}
             {o.m && <span class="halkabb">Minősítés (176/2008, 4. melléklet): {MINOSITES_NEV[o.m]}</span>}
           </div>
         </div>
-        <Metszet r={r} kijelolt={kijelolt} jelol={jelol} />
+        <Metszet r={r} kijelolt={kijelolt} jelol={jelol} ff={ff} />
         <p class="halkabb" style="padding:4px 0 8px">Hőmérséklet-lefutás 20 °C belső és −13 °C külső hőmérsékletnél (6.55 képlet szerinti méretezési érték), állandósult állapotban.</p>
       </div>
 
