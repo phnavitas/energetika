@@ -460,15 +460,18 @@ function App() {
           </div>
           {tavoli && (
             <>
-              {/* a megnyitott projekt egy kártyán: név, mentés állapota, alatta egyetlen egyértelmű gomb a projektlistához
-                  (megnyitás, új projekt) – 2026-11-29, Balázs: „egyértelműbb és tisztább gombbal” */}
-              <div class={`projekt-kartya${nezet === 'projektek' ? ' aktiv' : ''}`}>
+              {/* Projektek (megnyitás – irodából vagy fájlból –, új) a logó alatt; külön tőle a megnyitott projekt kártyája
+                  (Balázs, 2026-12-01: „A projektek menü felmegy a logo alá, a megnyitott projektből felmegy a projekt
+                  megnyitás ezzel összevonva, csak egyszer kell és külön a megnyitott projekttől”) */}
+              <ul class="lepesek masodlagos projektek-menu">
+                <li><button aria-current={nezet === 'projektek' ? 'page' : undefined} onClick={() => setNezet('projektek')}>
+                  <span class="szam" aria-hidden="true">≡</span><span>Projektek</span><span class="allapot">megnyitás, új projekt</span>
+                </button></li>
+              </ul>
+              <div class="projekt-kartya">
                 <span class="halkabb">Megnyitott projekt</span>
                 <strong title={p.meta.nev || 'Névtelen projekt'}>{p.meta.nev || 'Névtelen projekt'}</strong>
                 <span class={`jel ${mentesOsztaly}`}>{mentesSzoveg}</span>
-                <button class="gomb projektek-gomb" onClick={() => setNezet('projektek')} aria-current={nezet === 'projektek' ? 'page' : undefined}>
-                  Projektek – megnyitás, új
-                </button>
               </div>
             </>
           )}
@@ -487,10 +490,11 @@ function App() {
             ))}
           </ol>
           {tavoli && (
+            /* az Iroda alatt: tanúsítói profil, irodai könyvtár (Balázs, 2026-12-01) */
             <ul class="lepesek masodlagos">
-              {(['projektek', 'konyvtar', 'iroda'] as const).map((k) => (
-                <li><button aria-current={nezet === k ? 'page' : undefined} onClick={() => setNezet(k)}><span class="szam" aria-hidden="true">·</span><span>{EGYEB_NEZET[k].nev}</span></button></li>
-              ))}
+              <li><button aria-current={nezet === 'iroda' ? 'page' : undefined} onClick={() => setNezet('iroda')}><span class="szam" aria-hidden="true">·</span><span>{EGYEB_NEZET.iroda.nev}</span><span class="allapot">{iroda?.nev ?? ''}</span></button></li>
+              <li class="al"><button aria-current={nezet === 'profil' ? 'page' : undefined} onClick={() => setNezet('profil')}><span class="szam" aria-hidden="true">–</span><span>{EGYEB_NEZET.profil.nev}</span><span class={`allapot ${jogosult ? '' : 'figy-szoveg'}`}>{jogosult ? profil!.jogosultsag : 'kamarai szám nélkül'}</span></button></li>
+              <li class="al"><button aria-current={nezet === 'konyvtar' ? 'page' : undefined} onClick={() => setNezet('konyvtar')}><span class="szam" aria-hidden="true">–</span><span>{EGYEB_NEZET.konyvtar.nev}</span></button></li>
             </ul>
           )}
           <div class="oldalsav-lab">
@@ -499,10 +503,12 @@ function App() {
                 Tervek és 3D-modell <span class="halkabb">{[(p.tervFajlok?.length ?? 0) > 0 ? `${p.tervFajlok!.length} lap` : '', p.modell3d ? '3D' : ''].filter(Boolean).join(' · ')}</span>
               </button>
             )}
-            <button class={`gomb profil-gomb${nezet === 'profil' ? ' aktiv' : ''}`} onClick={() => setNezet('profil')}>
-              <span>Tanúsítói profil</span>
-              <span class={`jel ${jogosult ? 'jo' : 'figy'}`}>{jogosult ? profil!.jogosultsag : 'szám nélkül'}</span>
-            </button>
+            {!tavoli && (
+              <button class={`gomb profil-gomb${nezet === 'profil' ? ' aktiv' : ''}`} onClick={() => setNezet('profil')}>
+                <span>Tanúsítói profil</span>
+                <span class={`jel ${jogosult ? 'jo' : 'figy'}`}>{jogosult ? profil!.jogosultsag : 'szám nélkül'}</span>
+              </button>
+            )}
             {!tavoli && (
               ujMegerosit ? (
                 <div class="kartya" style="padding:10px;display:flex;flex-direction:column;gap:8px">
@@ -515,7 +521,7 @@ function App() {
               ) : <button class="gomb" onClick={() => { if (!jogosult) { setUzenet('Kamarai szám nélkül legfeljebb 1 projekt lehet: a mostanit szerkesztheted. A számot a Tanúsítói profilban adhatod meg.'); return; } setUjMegerosit(true); }}>Új projekt</button>
             )}
             {!tavoli && <button class="gomb" onClick={() => setP(mintaProjekt())}>Minta betöltése</button>}
-            <button class="gomb" onClick={() => fajl.current?.click()}>Projekt megnyitása fájlból</button>
+            {!tavoli && <button class="gomb" onClick={() => fajl.current?.click()}>Projekt megnyitása fájlból</button>}
             <input ref={fajl} type="file" accept="application/json,.json" hidden onChange={fajlBetolt} />
             {uzenet && <span class="halkabb" role="alert">{uzenet}</span>}
             {tavoli && felh && (
@@ -608,7 +614,7 @@ function App() {
               <TanusitoSzakasz t={profil} valt={profilValt} />
             </>
           )}
-          {nezet === 'projektek' && iroda && <ProjektekNezet iroda={iroda} aktivId={aktivKapcsolat?.id ?? null} megnyit={projektMegnyit} ujProjekt={ujTavoliProjekt} frissitKulcs={projektLista} />}
+          {nezet === 'projektek' && iroda && <ProjektekNezet iroda={iroda} aktivId={aktivKapcsolat?.id ?? null} megnyit={projektMegnyit} ujProjekt={ujTavoliProjekt} frissitKulcs={projektLista} fajlbol={() => fajl.current?.click()} />}
           {nezet === 'konyvtar' && tavoliAllapot && <KonyvtarNezet p={p} modosit={modosit} ugrik={setNezet} />}
           {nezet === 'iroda' && iroda && felh && irodak && (
             <IrodaNezet iroda={iroda} felhasznalo={felh} irodak={irodak} valt={setIrodaId}

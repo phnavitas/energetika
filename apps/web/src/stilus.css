@@ -54,7 +54,7 @@ p { margin: 0; }
 button, input, select { font: inherit; color: inherit; }
 
 /* ---- Keret ------------------------------------------------------------------------------- */
-.keret { display: grid; grid-template-columns: 236px minmax(0, 1fr) 300px; grid-template-areas: "nav munka sav"; min-height: 100vh; }
+.keret { display: grid; grid-template-columns: 252px minmax(0, 1fr) 300px; grid-template-areas: "nav munka sav"; min-height: 100vh; }
 .oldalsav { grid-area: nav; } .munka { grid-area: munka; } .eredmenysav { grid-area: sav; }
 .oldalsav { border-right: 1px solid var(--vonal); padding: 24px 16px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 24px; }
 .cim-blokk h1 { font-size: 17px; font-stretch: 118%; }
@@ -223,7 +223,7 @@ input:hover, select:hover { border-color: var(--tus-3); }
 .tooltip { position: absolute; pointer-events: none; background: var(--tus); color: var(--lap); font-size: 12px; padding: 6px 8px; border-radius: var(--r-kicsi); white-space: nowrap; transform: translate(-50%, calc(-100% - 8px)); }
 
 @media (max-width: 1599px) {
-  .keret { grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "nav sav" "nav munka"; }
+  .keret { grid-template-columns: 252px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "nav sav" "nav munka"; }
   .oldalsav { grid-row: 1 / span 2; }
   .eredmenysav { position: sticky; top: 0; z-index: 5; height: auto; overflow: visible; border-left: 0; border-bottom: 1px solid var(--vonal); flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 32px; padding: 12px 40px; }
   .eredmenysav .foszam strong { font-size: 30px; }
@@ -582,3 +582,9 @@ input.szammezo.kifejezes { text-decoration: underline dotted var(--tus-3); text-
 .tobbsoros-valaszto:hover { border-color: var(--tus-3); }
 .tabla th.t-nevret { white-space: nowrap; }
 .kapcsolo-par { display: inline-flex; gap: 4px; }
+
+/* Oldalsáv: Projektek a logó alatt; az Iroda alatti pontok behúzva (Balázs, 2026-12-01) */
+.projektek-menu { margin: -8px 0 0; }
+.lepesek li.al button { padding-left: 22px; }
+.lepesek li.al .szam { color: var(--tus-3); }
+.allapot.figy-szoveg { color: var(--figyel); }

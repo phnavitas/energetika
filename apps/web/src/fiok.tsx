@@ -173,8 +173,8 @@ export function IrodaLetrehozas({ felhasznalo, kesz, kilep }: { felhasznalo: t.F
 // ---------------------------------------------------------------------------------------------
 // Projektek
 
-export function ProjektekNezet({ iroda, aktivId, megnyit, ujProjekt, frissitKulcs }: {
-  iroda: t.Iroda; aktivId: string | null; frissitKulcs: number;
+export function ProjektekNezet({ iroda, aktivId, megnyit, ujProjekt, frissitKulcs, fajlbol }: {
+  iroda: t.Iroda; aktivId: string | null; frissitKulcs: number; /** projekt megnyitása fájlból (.json) */ fajlbol?: () => void;
   megnyit: (id: string) => Promise<void>; ujProjekt: (honnan: 'aktualis' | 'ures' | 'minta') => Promise<void>;
 }) {
   const [lista, setLista] = useState<t.ProjektSor[] | null>(null);
@@ -193,6 +193,7 @@ export function ProjektekNezet({ iroda, aktivId, megnyit, ujProjekt, frissitKulc
         <button class="gomb fo" disabled={fut} onClick={() => futtat(() => ujProjekt('ures'))}>Új üres projekt</button>
         <button class="gomb" disabled={fut} onClick={() => futtat(() => ujProjekt('aktualis'))}>A szerkesztett projekt mentése újként</button>
         <button class="gomb" disabled={fut} onClick={() => futtat(() => ujProjekt('minta'))}>Mintaprojekt</button>
+        {fajlbol && <button class="gomb" disabled={fut} onClick={fajlbol}>Megnyitás fájlból</button>}
         <span style="flex:1" />
         <input type="search" aria-label="Keresés" placeholder="Keresés név vagy cím szerint" value={kereses} onInput={(e) => setKereses((e.target as HTMLInputElement).value)} style="max-width:280px" />
       </div>
