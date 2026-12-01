@@ -75,22 +75,35 @@ export interface Arnyekvetok {
 }
 
 /**
+ * Részleges / áttetsző horizont-árnyékvető (benapozásvizsgálat: környező épület, fa, egyéb tárgy): a horizonttábla szerinti
+ * hatás a látómező takart hányadára (`takaras`) és az át nem eresztett részre (1 − `atereszt[hónap]`, növényzetnél a lombozat
+ * szerint) arányosan: F = 1 − takarás · (1 − áteresztés) · (1 − Fh(szög)). A teljes szélességű, nem áttetsző tárgyak a
+ * `horizont` szögében (a legnagyobb) szerepelnek.
+ */
+export interface HorizontTargy { szog: number; takaras: number; atereszt: readonly number[] }
+
+/**
  * Havi árnyékoltsági tényezők (6.25) fűtésre és hűtésre.
  * Fűtés: Fh·Fv·Ff. Hűtés: dőlt nyílászárónál csak Fh, egyébként a meglévő árnyékvetők tényezői közül a legnagyobb
  * (1. függ. 6.2.5 utolsó előtti bekezdése). Vízszintes tetőablaknál (dőlés 0) a horizont a 30°-os tábla szerint.
  * Dőlt (30–60°) nyílászárónál a horizont a 30° és a 90° tábla között a dőlés szerint interpolálva; Fv, Ff csak függőlegesnél.
  */
-export function arnyekoltsag(a: Arnyekvetok, tajolas: Tajolas | null, hajlasszog: number): { F: number[]; FH: number[] } {
+export function arnyekoltsag(a: Arnyekvetok, tajolas: Tajolas | null, hajlasszog: number, targyak: readonly HorizontTargy[] = []): { F: number[]; FH: number[] } {
   const o = OSZLOP[tajolas ?? 'É'];
   const fugg = hajlasszog >= 90;
   const F: number[] = [], FH: number[] = [];
   for (let m = 0; m < 12; m++) {
     const h90 = szogSzerint(FH_TABLA[90], a.horizont ?? 0, o, m), h30 = szogSzerint(FH_TABLA[30], a.horizont ?? 0, o, m);
-    const fh = fugg ? h90 : hajlasszog <= 30 ? h30 : h30 + ((h90 - h30) * (hajlasszog - 30)) / 60;
+    const hSzog = (szog: number) => {
+      const a90 = szogSzerint(FH_TABLA[90], szog, o, m), a30 = szogSzerint(FH_TABLA[30], szog, o, m);
+      return fugg ? a90 : hajlasszog <= 30 ? a30 : a30 + ((a90 - a30) * (hajlasszog - 30)) / 60;
+    };
+    let fh = fugg ? h90 : hajlasszog <= 30 ? h30 : h30 + ((h90 - h30) * (hajlasszog - 30)) / 60;
+    for (const t of targyak) if (t.szog > 0 && t.takaras > 0) fh *= 1 - Math.min(1, t.takaras) * (1 - (t.atereszt[m] ?? 0)) * (1 - hSzog(t.szog));
     const fv = fugg && a.vizszintes ? szogSzerint(FV, a.vizszintes, o, m) : 1;
     const ff = fugg && a.fuggoleges ? szogSzerint(FF, a.fuggoleges, o, m) : 1;
     F.push(fh * fv * ff);
-    const meglevo = [a.horizont ? fh : null, fugg && a.vizszintes ? fv : null, fugg && a.fuggoleges ? ff : null].filter((x): x is number => x !== null);
+    const meglevo = [a.horizont || targyak.some((t) => t.szog > 0 && t.takaras > 0) ? fh : null, fugg && a.vizszintes ? fv : null, fugg && a.fuggoleges ? ff : null].filter((x): x is number => x !== null);
     FH.push(!fugg ? fh : meglevo.length ? Math.max(...meglevo) : 1);
   }
   return { F, FH };

@@ -51,6 +51,9 @@ export interface NyilaszaroElem {
   Farny?: readonly number[];
   /** Hűtési módban alkalmazott árnyékoltsági tényező havonta (6.25 utáni szabály); ha nincs, Farny. */
   FarnyH?: readonly number[];
+  /** Referenciaépület (5. melléklet 1.8.6): a nyílászárók napsütöttek, csak a környezet (épületek, domborzat, növényzet)
+   *  árnyékol – a fűtési Farny helyett; ha nincs, Farny. */
+  FarnyRef?: readonly number[];
   kovetelmenyKod?: string;
 }
 

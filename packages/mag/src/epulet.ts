@@ -162,8 +162,9 @@ function referenciaZona(z: ZonaBemenet, nfilt: number, fw: Figyelmeztetes[]): Zo
     if (e.tipus === 'opak') { const U = UMAX(e.kovetelmenyKod); return U !== undefined ? { ...e, U } : { ...e }; }
     if (e.tipus === 'nyilaszaro') {
       const U = UMAX(e.kovetelmenyKod) ?? e.U;
-      const { UFutes: _u, ...r } = e;
-      return { ...r, U, gnFutes: 0.55 };
+      const { UFutes: _u, FarnyRef, ...r } = e;
+      // fűtésre csak a környezet árnyékol (előtető, oldalfal nélkül – 5. melléklet 1.8.6); hűtésre a tárgyi épületé (FarnyH)
+      return { ...r, U, gnFutes: 0.55, ...(FarnyRef ? { Farny: FarnyRef, FarnyH: r.FarnyH ?? r.Farny } : {}) };
     }
     if (e.tipus === 'talaj') {
       const U = UMAX(e.kovetelmenyKod) ?? 0.3;

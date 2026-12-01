@@ -10,6 +10,7 @@ import {
   SZEREP_NEV, nemHatarolo, type Atalakitas, type Projekt, chiErvenyes } from './modell';
 import { anyag } from './katalogus';
 import { haviMerlegSvg, savokSvg, uErtekSvg, retegrendSvg } from './jegyzokonyvAbrak';
+import { OBJEKTUM_TIPUSOK } from './benapozas';
 import { MAG_VERZIO } from './tarolo-tipusok';
 import { alternativVizsgalat, ALT_NEV, URLAP } from './alternativ';
 
@@ -380,6 +381,16 @@ export async function jegyzokonyvPdf(p: Projekt, e: EpuletEredmeny, atal: Atalak
         if (sorT.length > 1) tartalom.push({ stack: [{ text: 'Szoláris nyereség a fűtési hónapokban, tájolásonként [kWh]', bold: true, fontSize: 8.5, margin: [0, 2, 0, 3] }, { svg: savokSvg(sorT, 'kWh') }], unbreakable: true, margin: [0, 0, 0, 6] } as Content);
       }
       tartalom.push(megj(`Qsd = Σ Aü · 0,9 · g · F · Gs (Gs a 2. függ. havi sugárzási hozama a tájolás és hajlásszög szerint). Fűtési hónapok: ${HO.filter((_, i) => futesHo[i]).join(', ')}. A hasznosított nyereség (Σ η·Qsd) ${f(zr.QsdHasznositott, 0)} kWh/a.`));
+    }
+
+    // Benapozás: a környező árnyékvetők (benapozas.ts)
+    if (p.benapozas?.objektumok.length) {
+      tartalom.push(cim('Benapozás – környező árnyékvetők', 2));
+      tartalom.push(tabla(['Megnevezés', 'Típus', 'Homlokzat', 'Távolság [m]', 'Magasság [m]', 'Szélesség [m]'],
+        p.benapozas.objektumok.map((o) => [o.nev, OBJEKTUM_TIPUSOK[o.tipus].nev, o.tajolasok.join(', '), f(o.tavolsag, 1), f(o.magassag, 1), o.szelesseg ? f(o.szelesseg, 1) : 'teljes']) as TableCell[][],
+        ['*', 110, 70, 50, 50, 50], [3, 4, 5]));
+      const elo = p.feluletek.filter((x) => x.benapozas?.eloteto || x.benapozas?.oldalfal).length;
+      tartalom.push(megj(`A nyílászárók árnyékoltsági tényezője (fenti táblázat, F) a 6.25 szerint (Fárny = Fh · Fv · Ff, 2. függ. 1.3. pont). A horizontszög nyílászárónként arctg((a tárgy magassága − az üvegezés alsó síkjának magassága) / a távolság); a nem teljes szélességű tárgy a látómező sin(arctg(sz / 2d)) hányadát takarja; a növényzet (1. függ. 3.4) a lombozat havi áteresztésével (lombhullató: télen 0,6, nyáron 0,2; örökzöld: 0,15) számít.${elo ? ` Előtető, erkélylemez vagy oldalfal ${elo} nyílászáró-sornál: szöge arctg(kinyúlás / távolság az üvegezés felső, ill. oldalsó síkjától).` : ''}`));
     }
 
     tartalom.push(cim('Havi energiamérleg – fűtés (6.7–6.40 képlet)', 2));

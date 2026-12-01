@@ -606,3 +606,18 @@ input.szammezo.kifejezes { text-decoration: underline dotted var(--tus-3); text-
 .hotarolo-eredmeny { display: flex; gap: 32px; flex-wrap: wrap; margin: 12px 0 8px; }
 .hotarolo-eredmeny h2, .hotarolo-eredmeny h3 { margin: 2px 0; }
 .figyelmeztetes.semleges-jel { border-left-color: var(--hideg); }
+
+/* Benapozás (Határolás alján és a nyílászáró-sorok árnyékolás-panelje) */
+.taj-valaszto { display: inline-flex; flex-wrap: wrap; gap: 2px; }
+.taj-gomb { font: inherit; font-size: 12px; min-width: 30px; padding: 2px 4px; border: 1px solid var(--vonal); border-radius: 4px; background: var(--lap); color: var(--tus-2); cursor: pointer; }
+.taj-gomb.be { background: var(--hideg); border-color: var(--hideg); color: #fff; font-weight: 600; }
+.taj-gomb.nincs:not(.be) { opacity: 0.45; }
+.benapozas-homlokzatok { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+.benapozas-kartya h4 { margin: 0 0 6px; }
+.benapozas-kartya p { margin: 6px 0 0; }
+.benapozas-metszet { width: 100%; max-width: 560px; height: auto; display: block; }
+.arny-racs { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.arny-racs > .gep-csoport { flex: 1 1 260px; max-width: 520px; }
+.arny-lista { margin: 4px 0 8px; padding-left: 18px; }
+.arny-lista li { margin: 2px 0; }
+.arny-szog { font-weight: 650; padding-bottom: 8px; }

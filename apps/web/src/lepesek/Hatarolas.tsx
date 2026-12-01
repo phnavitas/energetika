@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
 import { HotaroloKepesseg } from './Hotarolo';
+import { BenapozasSzakasz } from './Benapozas';
+import { nyilasSzintek, szintPadlok, uvegAlja, targyHatasok, szogMeretbol, OBJEKTUM_TIPUSOK, type NyilasBenapozas } from '../benapozas';
 import { klima } from '@mag/index';
 import { Mezo, Szam, Szoveg, Valaszto, sz, kov, MindJelolo, OsszesTorles } from '../ui';
 import type { EpuletEredmeny } from '@mag/index';
@@ -43,7 +45,7 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
   const [nyNyitva, setNyNyitva] = useState<Set<string>>(new Set());
   const [arnyNyitva, setArnyNyitva] = useState<string | null>(null);
   const [nyJelzes, setNyJelzes] = useState<{ k: string; uzenet: string; hiba?: boolean } | null>(null);
-  const nyKulcs = (f: Felulet) => { const n = p.nyilaszarok.find((x) => x.id === f.nyilaszaroId); return [n ? `${n.szelesseg}|${n.magassag}` : '', f.nyilaszaroId ?? '', f.tajolas ?? '', f.hajlasszog ?? 90, f.szuloId ?? '', f.arnyekolas ?? 1, JSON.stringify(f.arnyekvetok ?? {})].join('#'); };
+  const nyKulcs = (f: Felulet) => { const n = p.nyilaszarok.find((x) => x.id === f.nyilaszaroId); return [n ? `${n.szelesseg}|${n.magassag}` : '', f.nyilaszaroId ?? '', f.tajolas ?? '', f.hajlasszog ?? 90, f.szuloId ?? '', f.arnyekolas ?? 1, JSON.stringify(f.arnyekvetok ?? {}), JSON.stringify(f.benapozas ?? {})].join('#'); };
   const nyCsoportok: { k: string; tagok: Felulet[] }[] = [];
   for (const f of ny) {
     const k = nyKulcs(f);
@@ -196,6 +198,8 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                   const minta = structuredClone(f); fn(minta); const uk = nyKulcs(minta);
                   const masik = uk !== k ? nyCsoportok.find((c) => c.k === uk) : undefined;
                   modosit((q) => { for (const x of q.feluletek) if (ids.has(x.id)) fn(x); });
+                  // a nyitott árnyékolás-panel a sorral együtt marad (a kulcs az árnyékolással változik)
+                  if (arnyNyitva === k && uk !== k) setArnyNyitva(uk);
                   if (masik) {
                     const ossz = masik.tagok.reduce((a, x) => a + (x.darab ?? 1), 0) + tagok.reduce((a, x) => a + (x.darab ?? 1), 0);
                     setNyJelzes({ k: uk, uzenet: `A módosított sor (${db} db) összevonódott egy azonos típusú és elhelyezésű (tájolás, dőlés, fal, árnyékolás) meglévő sorral – most együtt ${ossz} db, ${masik.tagok.length + tagok.length} helyiségsorral. A kibontott sorokban külön-külön látszanak; ha nem ezt akartad, állítsd vissza az előző értéket.` });
@@ -240,25 +244,57 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                         {ARNYEKOLOK.map((a) => <option value={a.kod}>{a.megnevezes}</option>)}
                       </select>;
                     })() : <span class="halkabb">–</span>}</td>
-                    <td style="width:64px;text-align:right">{(() => { const a = nyilasArnyek(f); const Ft = a ? [9, 10, 11, 0, 1, 2, 3].reduce((s2, m) => s2 + a.F[m]!, 0) / 7 : 1; return <button class="link-gomb" title="Árnyékvetők (horizont, erkély/előtető, oldalfal) megadása" onClick={() => setArnyNyitva(arnyNyitva === k ? null : k)}>{sz(Ft, 2)}{f.arnyekvetok ? ' ◔' : ''}</button>; })()}</td>
+                    <td style="width:64px;text-align:right">{(() => { const a = nyilasArnyek(f, p); const Ft = a ? [9, 10, 11, 0, 1, 2, 3].reduce((s2, m) => s2 + a.F[m]!, 0) / 7 : 1; return <button class="link-gomb" title="Árnyékvetők (környező tárgyak, horizont, erkély/előtető, oldalfal) megadása" onClick={() => setArnyNyitva(arnyNyitva === k ? null : k)}>{sz(Ft, 2)}{a ? ' ◔' : ''}</button>; })()}</td>
                     <td class="szam" style="white-space:nowrap">{napny ? <>{sz(napny.ideny, 0)} / {sz(napny.ev, 0)}</> : '–'}</td>
                   </tr>
                   {arnyNyitva === k && (() => {
                     const a = f.arnyekvetok ?? {};
+                    const g = f.benapozas ?? {};
                     const all = (mez: 'horizont' | 'vizszintes' | 'fuggoleges', v: number) => fvCs((x) => { const u = { ...(x.arnyekvetok ?? {}) }; if (v > 0) u[mez] = Math.min(90, v); else delete u[mez]; if (Object.keys(u).length) x.arnyekvetok = u; else delete x.arnyekvetok; });
-                    const t = nyilasArnyek(f);
+                    const geo = (fn: (b: NyilasBenapozas) => void) => fvCs((x) => { const b: NyilasBenapozas = JSON.parse(JSON.stringify(x.benapozas ?? {})); fn(b); for (const kk of ['eloteto', 'oldalfal'] as const) if (b[kk] && !(b[kk]!.kinyulas > 0)) delete b[kk]; if (Object.keys(b).length) x.benapozas = b; else delete x.benapozas; });
+                    const t = nyilasArnyek(f, p);
                     const fut = [9, 10, 11, 0, 1, 2, 3], nyar = [4, 5, 6, 7, 8];
                     const atl = (l: number[] | undefined, h: number[]) => (l ? h.reduce((s2, m) => s2 + l[m]!, 0) / h.length : 1);
                     const fugg = (f.hajlasszog ?? 90) === 90;
+                    const szintek = nyilasSzintek(p, f), padlok = szintPadlok(p);
+                    const z0 = uvegAlja(p, f, szintek[0] ?? null, padlok);
+                    const hatasok = szintek.map((szn) => ({ szn, z: uvegAlja(p, f, szn, padlok).z, h: targyHatasok(p, f, uvegAlja(p, f, szn, padlok).z) }));
+                    const vanKornyezet = (p.benapozas?.objektumok.length ?? 0) > 0;
                     return (
                       <tr class="alsor"><td /><td colSpan={10}>
-                        <div class="gombsor" style="align-items:flex-end;gap:12px;flex-wrap:wrap">
-                          <Mezo rovid cim="Horizont szöge" sugo="Szemközti épület, terep: az üvegezés alsó síkjától mért takarási szög (1.1. ábra)"><Szam ertek={a.horizont ?? 0} egyseg="°" valt={(v) => all('horizont', v)} /></Mezo>
-                          {fugg && <Mezo rovid cim="Vízszintes árnyékvető" sugo="Erkélylemez, előtető, loggia födéme: az üvegezés felső síkjától mért szög (1.2. ábra)"><Szam ertek={a.vizszintes ?? 0} egyseg="°" valt={(v) => all('vizszintes', v)} /></Mezo>}
-                          {fugg && <Mezo rovid cim="Függőleges árnyékvető" sugo="Oldalfal, kiugró épületrész: az üvegezés oldalsó síkjától mért szög (1.3. ábra)"><Szam ertek={a.fuggoleges ?? 0} egyseg="°" valt={(v) => all('fuggoleges', v)} /></Mezo>}
-                          <Mezo rovid cim="További tényező" sugo="Pl. növényzet; az árnyékvetők tényezőjével szorzódik (1 = nincs)"><Szam ertek={f.arnyekolas ?? 1} lepes={0.05} min={0} valt={(v) => fvCs((x) => { x.arnyekolas = Math.min(1, Math.max(0, v)); if (x.arnyekolas === 1) delete x.arnyekolas; })} /></Mezo>
-                          <span class="halkabb" style="flex:1;min-width:220px">2. függ. 1.3. táblázatai, 6.25: F<sub>árny</sub> = F<sub>h</sub>·F<sub>v</sub>·F<sub>f</sub> havonta. Fűtési hónapok átlaga <strong>{sz(atl(t?.F, fut), 2)}</strong>, nyári (hűtési) <strong>{sz(atl(t?.FH, nyar), 2)}</strong> – hűtésnél {fugg ? 'a meglévő árnyékvetők tényezői közül a legnagyobb' : 'dőlt nyílászárónál csak a horizont'} számít.</span>
-                          <button class="gomb halk-gomb semleges" onClick={() => setArnyNyitva(null)}>Kész</button>
+                        <div class="arny-racs">
+                          <fieldset class="gep-csoport"><legend>Környező tárgyak (horizont)</legend>
+                            {vanKornyezet
+                              ? (hatasok.some((x) => x.h.length)
+                                ? <ul class="arny-lista">{hatasok.map((x) => x.h.map((h) => <li>{h.obj.nev} <span class="halkabb">({OBJEKTUM_TIPUSOK[h.obj.tipus].nev.toLowerCase()}{h.takaras < 1 ? `, takarás ${sz(h.takaras * 100, 0)}%` : ''}){szintek.length > 1 ? ` · ${x.szn ?? 'földszint'}` : ''}</span> <strong>{sz(h.szog, 0)}°</strong></li>))}</ul>
+                                : <p class="halkabb">A „{f.tajolas ?? '–'}” homlokzat előtt nincs az üvegalj fölé érő tárgy.</p>)
+                              : <p class="halkabb">Környező tárgyak a lap alján, a „Benapozás” szakaszban adhatók meg.</p>}
+                            <div class="gombsor" style="align-items:flex-end;gap:10px;flex-wrap:wrap">
+                              <Mezo rovid cim="Üvegalj a terep felett" sugo={g.uvegAlja === undefined ? `becsült (${szintek[0] ?? 'földszint'}${(nt?.magassag ?? 0) >= 2 ? ', ajtó' : ', parapet 0,9 m'})` : 'kézi érték'}><Szam ertek={g.uvegAlja ?? Math.round(z0.z * 100) / 100} egyseg="m" valt={(v) => geo((b) => { b.uvegAlja = v; })} />{g.uvegAlja !== undefined && <button class="link-gomb" title="Vissza a szintből becsült értékre" onClick={() => geo((b) => { delete b.uvegAlja; })}>becsült</button>}</Mezo>
+                              <Mezo rovid cim="További horizont (kézi)" sugo="Terep, távoli beépítés: az üvegalj síkjától mért szög (1.1. ábra)"><Szam ertek={a.horizont ?? 0} egyseg="°" valt={(v) => all('horizont', v)} /></Mezo>
+                            </div>
+                          </fieldset>
+                          {fugg && <fieldset class="gep-csoport"><legend>Előtető, erkélylemez (vízszintes)</legend>
+                            <div class="gombsor" style="align-items:flex-end;gap:10px;flex-wrap:wrap">
+                              <Mezo rovid cim="Kinyúlás" sugo="az üvegezés síkjától"><Szam ertek={g.eloteto?.kinyulas ?? 0} egyseg="m" valt={(v) => geo((b) => { b.eloteto = { kinyulas: Math.max(0, v), tav: b.eloteto?.tav ?? 0.3 }; })} /></Mezo>
+                              <Mezo rovid cim="Magasság" sugo="az üvegezés felső síkja fölött"><Szam ertek={g.eloteto?.tav ?? 0.3} egyseg="m" valt={(v) => geo((b) => { if (b.eloteto) b.eloteto.tav = Math.max(0, v); })} /></Mezo>
+                              {g.eloteto ? <span class="arny-szog">= {sz(szogMeretbol(g.eloteto.kinyulas, g.eloteto.tav), 0)}°</span>
+                                : <Mezo rovid cim="vagy szög" sugo="1.2. ábra"><Szam ertek={a.vizszintes ?? 0} egyseg="°" valt={(v) => all('vizszintes', v)} /></Mezo>}
+                            </div>
+                          </fieldset>}
+                          {fugg && <fieldset class="gep-csoport"><legend>Oldalfal, kiugró épületrész (függőleges)</legend>
+                            <div class="gombsor" style="align-items:flex-end;gap:10px;flex-wrap:wrap">
+                              <Mezo rovid cim="Kinyúlás" sugo="az üvegezés síkjától"><Szam ertek={g.oldalfal?.kinyulas ?? 0} egyseg="m" valt={(v) => geo((b) => { b.oldalfal = { kinyulas: Math.max(0, v), tav: b.oldalfal?.tav ?? 0.3 }; })} /></Mezo>
+                              <Mezo rovid cim="Távolság" sugo="az üvegezés oldalsó síkjától"><Szam ertek={g.oldalfal?.tav ?? 0.3} egyseg="m" valt={(v) => geo((b) => { if (b.oldalfal) b.oldalfal.tav = Math.max(0, v); })} /></Mezo>
+                              {g.oldalfal ? <span class="arny-szog">= {sz(szogMeretbol(g.oldalfal.kinyulas, g.oldalfal.tav), 0)}°</span>
+                                : <Mezo rovid cim="vagy szög" sugo="1.3. ábra"><Szam ertek={a.fuggoleges ?? 0} egyseg="°" valt={(v) => all('fuggoleges', v)} /></Mezo>}
+                            </div>
+                          </fieldset>}
+                          <fieldset class="gep-csoport"><legend>Eredmény</legend>
+                            <Mezo rovid cim="További tényező" sugo="kézi szorzó (1 = nincs)"><Szam ertek={f.arnyekolas ?? 1} lepes={0.05} min={0} valt={(v) => fvCs((x) => { x.arnyekolas = Math.min(1, Math.max(0, v)); if (x.arnyekolas === 1) delete x.arnyekolas; })} /></Mezo>
+                            <p class="halkabb" style="margin:6px 0 0">F<sub>árny</sub> = F<sub>h</sub>·F<sub>v</sub>·F<sub>f</sub> havonta (6.25, 2. függ. 1.3). Fűtési hónapok átlaga <strong>{sz(atl(t?.F, fut), 2)}</strong>, nyári (hűtési) <strong>{sz(atl(t?.FH, nyar), 2)}</strong>{szintek.length > 1 ? ` – ${szintek.length} szint átlaga` : ''}.</p>
+                            <button class="gomb halk-gomb semleges" style="margin-top:6px" onClick={() => setArnyNyitva(null)}>Kész</button>
+                          </fieldset>
                         </div>
                       </td></tr>
                     );
@@ -376,6 +412,8 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
           <div><p class="halkabb">Felület/térfogat arány</p><h2>{g.V > 0 ? sz(g.Alehulo / g.V, 3) : '–'} m²/m³</h2></div>
         </div>
       </section>
+
+      <BenapozasSzakasz p={p} modosit={modosit} />
 
       <HotaroloKepesseg p={p} modosit={modosit} AN={g.AN} />
     </>
