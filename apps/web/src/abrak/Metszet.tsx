@@ -24,22 +24,22 @@ function Mintak() {
   return (
     <defs>
       <pattern id="p-falazat" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <line x1="0" y1="0" x2="0" y2="7" stroke={s} stroke-width="1" />
+        <line x1="0" y1="0" x2="0" y2="7" stroke={s} stroke-width="0.55" />
       </pattern>
       {(Object.keys(CSEMPE) as (keyof typeof CSEMPE)[]).map((m) => { const c = CSEMPE[m]; return (
         <pattern id={`p-${m}`} width={c.meret[0]} height={c.meret[1]} patternUnits="userSpaceOnUse">
-          {c.korok.map(([cx, cy, r]) => <circle cx={cx} cy={cy} r={r} fill="none" stroke={s} stroke-width="0.6" />)}
+          {c.korok.map(([cx, cy, r]) => <circle cx={cx} cy={cy} r={r} fill="none" stroke={s} stroke-width="0.45" />)}
           {c.pontok.map(([cx, cy, r]) => <circle cx={cx} cy={cy} r={r} fill={s} />)}
-          {c.vonalak.map(([x1, y1, x2, y2]) => <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={s} stroke-width="0.7" />)}
+          {c.vonalak.map(([x1, y1, x2, y2]) => <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={s} stroke-width="0.45" />)}
         </pattern>); })}
       <pattern id="p-vakolat" width="5" height="5" patternUnits="userSpaceOnUse">
         <circle cx="1.5" cy="1.5" r="0.55" fill={s} /><circle cx="4" cy="3.8" r="0.45" fill={s} />
       </pattern>
       <pattern id="p-xps" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <line x1="0" y1="0" x2="0" y2="9" stroke={s} stroke-width="0.8" /><line x1="0" y1="0" x2="9" y2="0" stroke={s} stroke-width="0.8" />
+        <line x1="0" y1="0" x2="0" y2="9" stroke={s} stroke-width="0.5" /><line x1="0" y1="0" x2="9" y2="0" stroke={s} stroke-width="0.5" />
       </pattern>
       <pattern id="p-talaj" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <line x1="0" y1="0" x2="0" y2="12" stroke={s} stroke-width="0.8" /><circle cx="6" cy="6" r="0.7" fill={s} />
+        <line x1="0" y1="0" x2="0" y2="12" stroke={s} stroke-width="0.5" /><circle cx="6" cy="6" r="0.7" fill={s} />
       </pattern>
       <linearGradient id="g-ho-v" x1="0" x2="1" y1="0" y2="0">
         <stop offset="0" stop-color="var(--meleg)" /><stop offset="1" stop-color="var(--hideg)" />
@@ -148,11 +148,11 @@ export function Metszet(p: { r: Retegrend; thetaI?: number; thetaE?: number; kij
               <rect x={t.x} y={t.y} width={t.w} height={t.h} fill="var(--lap)" />
               <clipPath id={`mz-${i}`}><rect x={t.x} y={t.y} width={t.w} height={t.h} /></clipPath>
               {sraff === 'folia'
-                ? (fugg ? <rect x={t.x + t.w / 2 - 1.5} y={t.y} width="3" height={t.h} fill="var(--sraff)" /> : <rect x={t.x} y={t.y + t.h / 2 - 1.5} width={t.w} height="3" fill="var(--sraff)" />)
+                ? (fugg ? <rect x={t.x + t.w / 2 - 1.5} y={t.y} width="3" height={t.h} fill="var(--tus)" /> : <rect x={t.x} y={t.y + t.h / 2 - 1.5} width={t.w} height="3" fill="var(--tus)" />)
                 : jel ? (
                   <g clip-path={`url(#mz-${i})`}>
                     {!ff && sraff.startsWith('hoszigeteles') && <rect x={t.x} y={t.y} width={t.w} height={t.h} fill="var(--sraff-hab)" opacity="0.18" />}
-                    <path d={jel} fill="none" stroke="var(--sraff)" stroke-width={sraff.startsWith('hoszigeteles') ? 0.9 : 0.7} />
+                    <path d={jel} fill="none" stroke="var(--sraff)" stroke-width={sraff.startsWith('hoszigeteles') ? 0.6 : 0.45} />
                   </g>
                 )
                 : sraff !== 'legreteg' && <rect x={t.x} y={t.y} width={t.w} height={t.h} fill={`url(#p-${minta})`} />}

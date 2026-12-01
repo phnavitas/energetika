@@ -13,7 +13,7 @@
   --figyel: #9A6A00;
   --kijelolt: #E7EEF7;
   --fokusz: #2E6DB4;
-  --sraff: #1D2B33;
+  --sraff: #7A878D;
   --sraff-hab: #9DB4C9;
   --r-kicsi: 4px;
   --r: 8px;
@@ -24,14 +24,14 @@
   :root:not([data-theme="light"]) {
     --papir: #121B20; --lap: #18242B; --tus: #E6ECEA; --tus-2: #B3C0C4; --tus-3: #8796A0;
     --vonal: #33444C; --vonal-2: #24343B; --hideg: #5B93D6; --meleg: #C27A14; --megfelel: #4DB37C;
-    --hiba: #E06A5F; --figyel: #D4A23A; --kijelolt: #20344A; --fokusz: #7FB0EA; --sraff: #C9D4D8; --sraff-hab: #3F5A73;
+    --hiba: #E06A5F; --figyel: #D4A23A; --kijelolt: #20344A; --fokusz: #7FB0EA; --sraff: #8C999F; --sraff-hab: #3F5A73;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --papir: #121B20; --lap: #18242B; --tus: #E6ECEA; --tus-2: #B3C0C4; --tus-3: #8796A0;
   --vonal: #33444C; --vonal-2: #24343B; --hideg: #5B93D6; --meleg: #C27A14; --megfelel: #4DB37C;
-  --hiba: #E06A5F; --figyel: #D4A23A; --kijelolt: #20344A; --fokusz: #7FB0EA; --sraff: #C9D4D8; --sraff-hab: #3F5A73;
+  --hiba: #E06A5F; --figyel: #D4A23A; --kijelolt: #20344A; --fokusz: #7FB0EA; --sraff: #8C999F; --sraff-hab: #3F5A73;
   color-scheme: dark;
 }
 
