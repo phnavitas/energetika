@@ -16,7 +16,7 @@ import { useState } from 'preact/hooks';
 import { anyag, type Sraffozas } from '../katalogus';
 import { homersekletLefutas, type Retegrend } from '../modell';
 import { sz } from '../ui';
-import { retegJel, retegMinta, type Tegl } from './retegJel';
+import { retegJel, retegMinta, CSEMPE, type Tegl } from './retegJel';
 export { retegJel };
 
 function Mintak() {
@@ -26,13 +26,12 @@ function Mintak() {
       <pattern id="p-falazat" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
         <line x1="0" y1="0" x2="0" y2="7" stroke={s} stroke-width="1" />
       </pattern>
-      <pattern id="p-beton" width="14" height="14" patternUnits="userSpaceOnUse">
-        <circle cx="3" cy="4" r="0.9" fill={s} /><circle cx="10" cy="9" r="0.9" fill={s} /><circle cx="6" cy="12" r="0.6" fill={s} />
-        <path d="M9 2 l2.5 3.5 h-5z" fill="none" stroke={s} stroke-width="0.7" />
-      </pattern>
-      <pattern id="p-vasbeton" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <line x1="0" y1="0" x2="0" y2="8" stroke={s} stroke-width="0.9" /><line x1="2.2" y1="0" x2="2.2" y2="8" stroke={s} stroke-width="0.9" />
-      </pattern>
+      {(Object.keys(CSEMPE) as (keyof typeof CSEMPE)[]).map((m) => { const c = CSEMPE[m]; return (
+        <pattern id={`p-${m}`} width={c.meret[0]} height={c.meret[1]} patternUnits="userSpaceOnUse">
+          {c.korok.map(([cx, cy, r]) => <circle cx={cx} cy={cy} r={r} fill="none" stroke={s} stroke-width="0.6" />)}
+          {c.pontok.map(([cx, cy, r]) => <circle cx={cx} cy={cy} r={r} fill={s} />)}
+          {c.vonalak.map(([x1, y1, x2, y2]) => <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={s} stroke-width="0.7" />)}
+        </pattern>); })}
       <pattern id="p-vakolat" width="5" height="5" patternUnits="userSpaceOnUse">
         <circle cx="1.5" cy="1.5" r="0.55" fill={s} /><circle cx="4" cy="3.8" r="0.45" fill={s} />
       </pattern>
