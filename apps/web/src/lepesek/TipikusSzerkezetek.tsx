@@ -16,15 +16,15 @@ import { useTavoli } from '../fiok';
 type Modosit = (fn: (p: Projekt) => void) => void;
 
 /** Szerkezet-szűrő: a TABULA, a panel és az irodai szerkezetek közös csoportjai. */
-type SzKat = 'fal' | 'padlas' | 'teto_magas' | 'teto_lapos' | 'padlo' | 'pincefodem' | 'belso' | 'nyilaszaro';
+type SzKat = 'fal' | 'padlas' | 'teto_magas' | 'teto_lapos' | 'padlo' | 'pincefodem' | 'belso' | 'belso_tomeg' | 'nyilaszaro';
 const SZKAT_NEV: Record<SzKat, string> = {
   fal: 'Homlokzati fal', padlas: 'Padlásfödém', teto_magas: 'Magastető, tetőtér', teto_lapos: 'Lapostető', padlo: 'Talajon fekvő padló',
-  pincefodem: 'Pince feletti födém', belso: 'Fűtetlen tér felé, belső', nyilaszaro: 'Ablak, ajtó',
+  pincefodem: 'Pince feletti födém', belso: 'Fűtetlen tér felé', belso_tomeg: 'Belső fal, közbenső födém (tömeg)', nyilaszaro: 'Ablak, ajtó',
 };
 const TIP_KAT: Record<TP.TipologiaSzerep, SzKat> = {
   fal: 'fal', padlasfodem: 'padlas', 'magastető': 'teto_magas', 'lapostető': 'teto_lapos', padlo_talajon: 'padlo', pince_feletti_fodem: 'pincefodem', ablak: 'nyilaszaro', ajto: 'nyilaszaro',
 };
-const SZEREP_KAT: Record<Szerep, SzKat[]> = { fal: ['fal'], padlas: ['padlas'], teto: ['teto_magas', 'teto_lapos'], pincefodem: ['pincefodem'], padlo: ['padlo'], belso: ['belso'] };
+const SZEREP_KAT: Record<Szerep, SzKat[]> = { fal: ['fal'], padlas: ['padlas'], teto: ['teto_magas', 'teto_lapos'], pincefodem: ['pincefodem'], padlo: ['padlo'], belso: ['belso'], belso_fal: ['belso_tomeg'], kozbenso_fodem: ['belso_tomeg'] };
 const TIP_FELIRAT: Record<TP.TipologiaSzerep, string> = { fal: 'Homlokzati fal', padlasfodem: 'Padlásfödém', 'magastető': 'Magastető, tetőtér', 'lapostető': 'Lapostető', padlo_talajon: 'Talajon fekvő padló', pince_feletti_fodem: 'Pince feletti födém', ablak: 'Ablak', ajto: 'Bejárati ajtó' };
 
 const EPULETTIPUSOK = [

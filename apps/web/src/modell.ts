@@ -256,6 +256,8 @@ export interface Projekt {
   tervAtvett?: string[];
   /** A tervekből épített 3D-modell mentésének ideje (a modell a tárolóban). */
   modell3d?: { datum: string; felho?: boolean };
+  /** Belső (nem határoló) szerkezetek – csak az épület hőtároló képességéhez (tömegéhez): rétegrend és felület. */
+  belsoSzerkezetek?: { id: string; retegrendId: string; A: number; /** a felület becslésének módja (ha becsült) */ becsles?: string }[];
 }
 
 /** Egy kétdimenziós hőhíd-számítás (MSZ EN ISO 10211) a katalógus-csomópontból. */
@@ -1020,11 +1022,17 @@ export const SZEREP_ALAP: Record<Szerep, Pick<Retegrend, 'kovetelmenyKod' | 'hoa
   pincefodem: { kovetelmenyKod: 'also_zarofodem', hoaramIrany: 'lefele', kulsoOldal: 'futetlen' },
   padlo: { kovetelmenyKod: 'talajon_fekvo_padlo', hoaramIrany: 'lefele', kulsoOldal: 'kulso' },
   belso: { kovetelmenyKod: 'futott_futetlen_fal', hoaramIrany: 'vizszintes', kulsoOldal: 'futetlen' },
+  // nem határoló szerkezetek: csak a hőtároló képességhez (tömeghez), követelmény nélkül
+  belso_fal: { kovetelmenyKod: '', hoaramIrany: 'vizszintes', kulsoOldal: 'belso' },
+  kozbenso_fodem: { kovetelmenyKod: '', hoaramIrany: 'lefele', kulsoOldal: 'belso' },
 };
 
 export const SZEREP_NEV: Record<Szerep, string> = {
   fal: 'Homlokzati fal', padlas: 'Padlásfödém', teto: 'Tető / tetőtér', pincefodem: 'Pincefödém', padlo: 'Talajon fekvő padló', belso: 'Fűtetlen tér felé eső fal',
+  belso_fal: 'Belső fal, válaszfal (csak tömeg)', kozbenso_fodem: 'Közbenső födém (csak tömeg)',
 };
+/** Nem határoló (belső) szerkezet: a hőveszteségbe nem számít, csak az épület hőtároló képességébe. */
+export const nemHatarolo = (sz0: Szerep) => sz0 === 'belso_fal' || sz0 === 'kozbenso_fodem';
 
 /** 6.1. táblázat – választható χ értékek. */
 export const CHI_VALASZTEK = [
@@ -1056,6 +1064,7 @@ export function kovetelmenyNev(kod: string) {
 export function retegrendHibak(p: Projekt): { id: string; nev: string; hiba: string }[] {
   const ki: { id: string; nev: string; hiba: string }[] = [];
   for (const r of p.retegrendek) {
+    if (nemHatarolo(r.szerep)) continue; // (a belső szerkezet a hőveszteségbe nem számít)
     if (!r.retegek.length) { ki.push({ id: r.id, nev: r.nev, hiba: 'Nincs egy rétege sem.' }); continue; }
     try { const e = retegrendSzamitas(r); if (!Number.isFinite(e.U) || e.U <= 0) ki.push({ id: r.id, nev: r.nev, hiba: 'A hőátbocsátási tényező nem számítható.' }); }
     catch (err) { ki.push({ id: r.id, nev: r.nev, hiba: (err as Error).message }); }

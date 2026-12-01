@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { kovetelmeny, szerkezetSablon as SS } from '@mag/index';
 import { Metszet, abraFfOlvas, abraFfIr } from '../abrak/Metszet';
 import { TipikusSzerkezetek } from './TipikusSzerkezetek';
+import { retegrendTomeg } from '../tomeg';
 import { GlaserAbra } from '../abrak/Glaser';
 import { glaser, glaserNemErtelmezheto, muAlap, GLASER_ALAP, type GlaserFeltetel } from '../paradiffuzio';
 import { useTavoli, KonyvtarbaGomb } from '../fiok';
@@ -10,7 +11,7 @@ import { anyagLista, anyag, beepitett } from '../katalogus';
 import { Mezo, Szam, Szoveg, Valaszto, sz, kov, OsszesTorles } from '../ui';
 import { Fogantyu, huzasProps } from '../huzas';
 import { CSARNOK_TIPUSOK, SZENDVICS_MAGOK, csarnokAlap, csarnokAlkalmaz, falkazettaDU, type CsarnokParam, type CsarnokTipus } from '../csarnok';
-import { ujId, retegrendSzamitas, retegrendVastagsag, retegrendAutoNev, SZEREP_ALAP, SZEREP_NEV, kovetelmenyNev, type Projekt, type Retegrend, type Szerep, retegrendHibak } from '../modell';
+import { ujId, nemHatarolo, retegrendSzamitas, retegrendVastagsag, retegrendAutoNev, SZEREP_ALAP, SZEREP_NEV, kovetelmenyNev, type Projekt, type Retegrend, type Szerep, retegrendHibak } from '../modell';
 
 type Modosit = (fn: (p: Projekt) => void) => void;
 
@@ -93,7 +94,7 @@ export function RetegrendekLepes({ p, modosit }: { p: Projekt; modosit: Modosit 
             return (
               <button aria-pressed={x.id === aktivId} onClick={() => setAktivId(x.id)}>
                 <span class="lista-cim">{x.nev}</span>
-                <span class="lista-al"><span>{SZEREP_NEV[x.szerep]}</span><span title={o.hiba ?? undefined} style={o.e ? '' : 'color:var(--hiba);font-weight:600'}>{o.e ? `U ${sz(o.e.U, 3)}` : '⚠ hiányos'}{!glaserNemErtelmezheto(x) && o.e && glaser(x)?.ertekeles === 'nem_megfelelo' ? ' · ⚠ páralecsapódás' : ''}</span></span>
+                <span class="lista-al"><span>{SZEREP_NEV[x.szerep]}</span><span title={o.hiba ?? undefined} style={o.e ? '' : 'color:var(--hiba);font-weight:600'}>{nemHatarolo(x.szerep) ? `κ ${sz(retegrendTomeg(x).kappa, 0)} kJ/m²K` : o.e ? `U ${sz(o.e.U, 3)}` : '⚠ hiányos'}{!nemHatarolo(x.szerep) && !glaserNemErtelmezheto(x) && o.e && glaser(x)?.ertekeles === 'nem_megfelelo' ? ' · ⚠ páralecsapódás' : ''}</span></span>
               </button>
             );
           })}
@@ -160,9 +161,9 @@ function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r
         <Mezo cim="Szerkezet">
           <Valaszto ertek={r.szerep} valt={(v) => m((x) => { Object.assign(x, { szerep: v, ...SZEREP_ALAP[v] }); })} opciok={(Object.keys(SZEREP_NEV) as Szerep[]).map((s) => ({ ertek: s, nev: SZEREP_NEV[s] }))} />
         </Mezo>
-        <Mezo cim="Követelmény (1. melléklet 1.1.)">
+        {!nemHatarolo(r.szerep) && <Mezo cim="Követelmény (1. melléklet 1.1.)">
           <Valaszto ertek={r.kovetelmenyKod} valt={(v) => m((x) => { x.kovetelmenyKod = v; })} opciok={kovetelmeny.U_KOVETELMENYEK.filter((k) => !['uvegezes', 'kulonleges_uvegezes', 'ablak_fa_pvc', 'ablak_fem', 'tetosik_ablak', 'ajto', 'kapu', 'ipari_ajto', 'felulvilagito', 'uvegteto', 'fuggonyfal'].includes(k.kod)).map((k) => ({ ertek: k.kod, nev: `${k.megnevezes} (U ≤ ${kov(k.Umax)})` }))} />
-        </Mezo>
+        </Mezo>}
       </div>
 
       {r.csarnok && <CsarnokSzerk r={r} m={m} />}
@@ -170,7 +171,9 @@ function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r
       <div class="metszet-keret">
         <div class="metszet-fej">
           <div>
-            <div class="u-ertek"><strong>{o.e ? sz(o.e.U, 3) : '–'}</strong><span>W/m²K rétegtervi hőátbocsátási tényező</span></div>
+            {nemHatarolo(r.szerep)
+              ? <div class="u-ertek"><strong>{sz(retegrendTomeg(r).kappa, 0)}</strong><span>kJ/m²K hatásos hőtároló képesség (két oldalról)</span></div>
+              : <div class="u-ertek"><strong>{o.e ? sz(o.e.U, 3) : '–'}</strong><span>W/m²K rétegtervi hőátbocsátási tényező</span></div>}
             <p class="halkabb" style="margin-top:4px">
               {sz(retegrendVastagsag(r), 1)} cm, R<sub>tot</sub> = {o.e ? sz(o.e.Rtot, 3) : '–'} m²K/W
               {o.e && o.e.dU > 0 ? `, ebből korrekció ΔU = ${sz(o.e.dU, 4)}` : ''}
@@ -185,11 +188,12 @@ function Szerkeszto({ r, m, kijelolt, jelol, torol }: { r: Retegrend; m: (fn: (r
             {o.m && <span class="halkabb">Minősítés (176/2008, 4. melléklet): {MINOSITES_NEV[o.m]}</span>}
           </div>
         </div>
-        <Metszet r={r} kijelolt={kijelolt} jelol={jelol} ff={ff} />
-        <p class="halkabb" style="padding:4px 0 8px">Hőmérséklet-lefutás 20 °C belső és −13 °C külső hőmérsékletnél (6.55 képlet szerinti méretezési érték), állandósult állapotban.</p>
+        {nemHatarolo(r.szerep) && (() => { const t = retegrendTomeg(r); return <div class="figyelmeztetes semleges-jel">Belső szerkezet: a hőveszteségbe nem számít, csak az épület hőtároló képességébe (Határolás lépés alja). Tömeg {sz(t.tomeg, 0)} kg/m²{t.becsult ? ' (részben becsült testsűrűséggel)' : ''}, hatásos hőtároló képesség κ = {sz(t.kappa, 1)} kJ/m²K (két oldalról).</div>; })()}
+        <Metszet r={r} kijelolt={kijelolt} jelol={jelol} ff={ff} thetaE={nemHatarolo(r.szerep) ? 20 : undefined} />
+        {!nemHatarolo(r.szerep) && <p class="halkabb" style="padding:4px 0 8px">Hőmérséklet-lefutás 20 °C belső és −13 °C külső hőmérsékletnél (6.55 képlet szerinti méretezési érték), állandósult állapotban.</p>}
       </div>
 
-      <Paradiffuzio r={r} />
+      {!nemHatarolo(r.szerep) && <Paradiffuzio r={r} />}
 
       {o.hiba && <div class="hiba-doboz">{o.hiba}</div>}
       {o.e?.figyelmeztetesek.map((f) => <div class="figyelmeztetes">{f.uzenet}<small>{f.forras}</small></div>)}

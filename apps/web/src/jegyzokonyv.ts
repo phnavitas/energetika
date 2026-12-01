@@ -7,7 +7,7 @@ import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interface
 import { kovetelmeny, sulyozo, klima, epuletfizika, profilok, hoszukseglet as H, type EpuletEredmeny, type RendszerEredmeny, type NyilaszaroElem } from '@mag/index';
 import {
   retegrendSzamitas, nyilaszaroAdatok, nyilaszaroGeometria, FOTO_KATEGORIAK, kovetelmenyNev, szabalyozasErtek, hoszuksegletBemenet,
-  SZEREP_NEV, type Atalakitas, type Projekt, chiErvenyes } from './modell';
+  SZEREP_NEV, nemHatarolo, type Atalakitas, type Projekt, chiErvenyes } from './modell';
 import { anyag } from './katalogus';
 import { haviMerlegSvg, savokSvg, uErtekSvg, retegrendSvg } from './jegyzokonyvAbrak';
 import { MAG_VERZIO } from './tarolo-tipusok';
@@ -191,7 +191,7 @@ export async function jegyzokonyvPdf(p: Projekt, e: EpuletEredmeny, atal: Atalak
   tartalom.push({ text: '', pageBreak: 'after' });
   tartalom.push(cim('Határoló szerkezetek'));
   tartalom.push(cim('Rétegrendek (rétegtervi U, 1. függ. 4. fejezet)', 2));
-  for (const r of p.retegrendek) {
+  for (const r of p.retegrendek.filter((x) => !nemHatarolo(x.szerep))) {
     let er: ReturnType<typeof retegrendSzamitas> | null = null;
     try { er = retegrendSzamitas(r); } catch { /* hiányos */ }
     const kn = kovetelmenyNev(r.kovetelmenyKod);

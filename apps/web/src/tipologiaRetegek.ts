@@ -13,7 +13,7 @@ export const TIP_SZEREP: Record<Exclude<TP.TipologiaSzerep, 'ablak' | 'ajto'>, S
 
 /** Hőszigetelő anyag alapértelmezése szerkezetenként (a felületen cserélhető). */
 export const SZIG_ALAP: Record<Szerep, string> = {
-  fal: 'eps80_feher', padlas: 'asvanyiyapot_lemez_padlas', teto: 'asvanyiyapot_szarufa', pincefodem: 'eps100_feher', padlo: 'eps100_feher', belso: 'eps80_feher',
+  fal: 'eps80_feher', padlas: 'asvanyiyapot_lemez_padlas', teto: 'asvanyiyapot_szarufa', pincefodem: 'eps100_feher', padlo: 'eps100_feher', belso: 'eps80_feher', belso_fal: 'kozetgyapot_homlokzati', kozbenso_fodem: 'eps100_feher',
 };
 export const SZIG_VALASZTEK = ['eps80_feher', 'eps80_grafit', 'eps100_feher', 'eps100_grafit', 'xps_labazati', 'kozetgyapot_homlokzati', 'uveggyapot_tekercs', 'asvanyiyapot_szarufa', 'asvanyiyapot_lemez_padlas', 'pir_alu', 'pir_uvegfatyol', 'celluloz_befujt', 'kender', 'fagyapot_heraklith', 'multipor'];
 

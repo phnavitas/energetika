@@ -114,7 +114,7 @@ export function Metszet(p: { r: Retegrend; thetaI?: number; thetaE?: number; kij
     if (a >= 0 && b < 0) fagyM = mely[i]! + ((a - 0) / (a - b)) * (mely[i + 1]! - mely[i]!);
   }
   const talajos = p.r.szerep === 'padlo';
-  const kulsoNev = p.r.kulsoOldal === 'futetlen' ? (p.r.szerep === 'padlas' ? 'padlás' : 'fűtetlen') : talajos ? 'talaj' : 'kívül';
+  const kulsoNev = p.r.kulsoOldal === 'belso' ? 'szomszéd tér' : p.r.kulsoOldal === 'futetlen' ? (p.r.szerep === 'padlas' ? 'padlás' : 'fűtetlen') : talajos ? 'talaj' : 'kívül';
   const levag = (t: Tegl): Tegl => { const x0 = Math.max(0, t.x), y0 = Math.max(0, t.y); return { x: x0, y: y0, w: Math.min(W, t.x + t.w) - x0, h: Math.min(H, t.y + t.h) - y0 }; };
   const zb = levag(sav(-1000, 0)), zk = levag(sav(teljes, teljes + 1000));
   const grad = fugg ? 'g-ho-v' : belulAlul ? 'g-ho-f' : 'g-ho-l';

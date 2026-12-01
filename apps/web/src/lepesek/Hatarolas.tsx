@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
+import { HotaroloKepesseg } from './Hotarolo';
 import { klima } from '@mag/index';
 import { Mezo, Szam, Szoveg, Valaszto, sz, kov, MindJelolo, OsszesTorles } from '../ui';
 import type { EpuletEredmeny } from '@mag/index';
-import { ujId, fuggonyfalTipus, feluletNettoA, geometria, atlagBelmagassag, padloKerulet, padloPsi, chiErvenyes, azonosFeluletek, nyilasArnyekolo, benapozottE, feluletekOsszevon, falhosszHelyisegekbol, nyilasNapnyereseg, nyilasArnyek, CHI_VALASZTEK, HATAR_NEV, SZEREP_NEV, type Projekt, type HatarKod, type Felulet, atalakit, feluletHibak } from '../modell';
+import { ujId, nemHatarolo, fuggonyfalTipus, feluletNettoA, geometria, atlagBelmagassag, padloKerulet, padloPsi, chiErvenyes, azonosFeluletek, nyilasArnyekolo, benapozottE, feluletekOsszevon, falhosszHelyisegekbol, nyilasNapnyereseg, nyilasArnyek, CHI_VALASZTEK, HATAR_NEV, SZEREP_NEV, type Projekt, type HatarKod, type Felulet, atalakit, feluletHibak } from '../modell';
 import { Fogantyu, huzasProps } from '../huzas';
 import { ARNYEKOLOK } from '../katalogus';
 import { ablakTipusE, arnyekoloAdat, ArnyekoloKioszto } from './Nyilaszarok';
@@ -66,7 +67,7 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
     const cel = lista[lista.indexOf(f) + irany];
     if (cel) athelyez(id, cel.id);
   };
-  const retegrendOpciok = (padlo: boolean) => p.retegrendek.filter((r) => (r.szerep === 'padlo') === padlo).map((r) => ({ ertek: r.id, nev: r.nev }));
+  const retegrendOpciok = (padlo: boolean) => p.retegrendek.filter((r) => !nemHatarolo(r.szerep) && (r.szerep === 'padlo') === padlo).map((r) => ({ ertek: r.id, nev: r.nev }));
 
   const fHibak = feluletHibak(atalakit(p).hibak);
   return (
@@ -375,6 +376,8 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
           <div><p class="halkabb">Felület/térfogat arány</p><h2>{g.V > 0 ? sz(g.Alehulo / g.V, 3) : '–'} m²/m³</h2></div>
         </div>
       </section>
+
+      <HotaroloKepesseg p={p} modosit={modosit} AN={g.AN} />
     </>
   );
 }

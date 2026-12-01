@@ -603,3 +603,6 @@ input.szammezo.kifejezes { text-decoration: underline dotted var(--tus-3); text-
 .tipikus-szig { display: flex; flex-direction: column; gap: 4px; min-width: 18ch; }
 .tipikus-szig select { max-width: 26ch; }
 .tipikus-szakasz { margin-top: 24px; }
+.hotarolo-eredmeny { display: flex; gap: 32px; flex-wrap: wrap; margin: 12px 0 8px; }
+.hotarolo-eredmeny h2, .hotarolo-eredmeny h3 { margin: 2px 0; }
+.figyelmeztetes.semleges-jel { border-left-color: var(--hideg); }
