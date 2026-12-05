@@ -749,7 +749,10 @@ const JEL_GERINC = /gerinc/i, JEL_TERDFAL = /t[ée]rdfal|tet[őo]s[íi]k\s*\/\s*
 export function szintekKeres(sz: Szoveg[]): SzintEredmeny {
   const jelek = sz.filter((t) => Math.abs(t.szog) < 2).map((t) => ({ t, m: SZINT.exec(szovegJavit(t.s)) })).filter((x) => x.m && (x.m[1] || /,\d{2}$/.test(x.m[2]!)))
     .filter((x) => x.m![1] !== '' || x.t.s.includes('±'))
-    .map((x) => ({ x: x.t.x, y: x.t.y, ertek: (x.m![1] === '-' || x.m![1] === '−' || x.m![1] === '–' ? -1 : 1) * szamErtek(x.m![2]!), meret: x.t.meret, cimke: x.m![3] ?? '' }));
+    .map((x) => ({ x: x.t.x, y: x.t.y, ertek: (x.m![1] === '-' || x.m![1] === '−' || x.m![1] === '–' ? -1 : 1) * szamErtek(x.m![2]!), meret: x.t.meret, cimke: x.m![3] ?? '' }))
+    // a Balti (abszolút) magasság – „+ 198,716 mBf” – nem relatív szintjel (a felirattal együtt olvasott szintjel óta a
+    // „mBf” címkének látszott, és a gerinc 198,7 m lett: Tarján-kenderesi)
+    .filter((j) => !/^m?\s*Bf\b/i.test(j.cimke) && Math.abs(j.ertek) < 100);
   const fig: string[] = [];
   // függőleges méretszámok méterben („2,75”), ill. centiméterben („275” – felmérési metszet)
   const fuggoMeretek = sz.filter((t) => Math.abs(Math.abs(t.szog) - 90) < 3 && (/^\d,\d{2}$/.test(t.s.trim()) || /^\d{2,3}$/.test(t.s.trim())))
