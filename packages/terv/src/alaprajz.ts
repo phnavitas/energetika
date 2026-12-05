@@ -117,20 +117,22 @@ export function pecsetek(sz: Szoveg[]): TervHelyiseg[] {
   const ELOTAG = /^(?:H|A|T|[Aa]h|[Aa]hasz|[Hh]asznos|N[Tt]|N[Ee][Tt])\s*[:=]\s*/;
   // egy sor szétvágott feliratai („E01” · „Loggia”, „F11” · „Fedett terasz” – 2026-12-05, felmérési alaprajz): az azonos
   // sorban, azonos betűméretben, legfeljebb 1,2 betűnyi hézaggal egymás mellett álló feliratok egy sorként
+  // Csak a betűs kód (balra) + név (jobbra) pár: a szintmagasság („+3,15”, „±0,00”), a puszta számkód („08”) és a
+  // mellvédmagasság („pm 180”) nem kerül a névbe – azokat a pecsét többi szabálya kezeli.
+  const BETUS_KOD = /^[A-ZÁÉ]{1,3}-?\d{1,3}[a-z]?$/u, NEV = /^\p{L}{2,}/u;
   const sorEgyesit = (t: Szoveg): Szoveg => {
-    const sor = [t];
-    for (let valt = true; valt;) {
-      valt = false;
-      for (const u of vsz) {
-        if (sor.includes(u) || Math.abs(u.y - t.y) > 0.3 * t.meret || Math.abs(u.meret - t.meret) > 0.15 * t.meret) continue;
-        const bal = Math.min(...sor.map((x) => x.x)), jobb = Math.max(...sor.map((x) => x.x + x.szel));
-        if (u.x > jobb + 1.2 * t.meret || u.x + u.szel < bal - 1.2 * t.meret) continue;
-        if (TERULET.test(szovegJavit(u.s))) continue;
-        sor.push(u); valt = true;
-      }
-    }
-    if (sor.length === 1) return t;
-    sor.sort((p, q) => p.x - q.x);
+    const ts = t.s.trim();
+    const kodE2 = BETUS_KOD.test(ts), nevE = NEV.test(ts) && !/^pm\b/i.test(ts);
+    if (!kodE2 && !nevE) return t;
+    const tars = vsz.filter((u) => {
+      if (u === t || Math.abs(u.y - t.y) > 0.3 * t.meret || Math.abs(u.meret - t.meret) > 0.15 * t.meret) return false;
+      const us = u.s.trim();
+      // a kód a név bal oldalán, legfeljebb 1,2 betűnyi hézaggal
+      if (kodE2) return NEV.test(us) && !/^pm\b/i.test(us) && !TERULET.test(szovegJavit(us)) && u.x >= t.x + t.szel - 0.2 * t.meret && u.x <= t.x + t.szel + 1.2 * t.meret;
+      return BETUS_KOD.test(us) && u.x + u.szel <= t.x + 0.2 * t.meret && u.x + u.szel >= t.x - 1.2 * t.meret;
+    });
+    if (tars.length !== 1) return t;
+    const sor = [t, tars[0]!].sort((p, q) => p.x - q.x);
     const x = sor[0]!.x, jobb = Math.max(...sor.map((q) => q.x + q.szel));
     return { ...t, s: sor.map((q) => q.s.trim()).join(' '), x, szel: jobb - x };
   };
@@ -167,10 +169,15 @@ export function pecsetek(sz: Szoveg[]): TervHelyiseg[] {
     for (let k = 0; k < 6; k++) {
       // a név / kód sora nagyobb betűs is lehet (pl. 8 pt-os „NAPPALI” a 6 pt-os burkolat és terület fölött); a sortáv
       // tágas is lehet (felmérési vázlat: 6 pt-os betű 14 pt-os sorokban – 2,3 betűméret), az első lépés után a sortávhoz igazodik
-      const jelolt = vsz.filter((t) => t !== akt && !sorok.includes(t) && t.meret > a.meret * 0.75 && t.meret < a.meret * 1.5
-        && t.y < akt.y - a.meret * 0.6 && t.y > akt.y - Math.max(Math.max(a.meret, t.meret) * (k === 0 ? 2.7 : 1.9), koz * 1.25) && Math.abs(kozep(t) - cx) < Math.max(a.szel, t.szel) * 0.75 + Math.max(a.meret, t.meret)
+      // (a tágas sortáv csak akkor, ha a szokásos sortávon belül nincs jelölt – különben a közelebbi burkolatsor helyett
+      // a távolabbi névsor lenne az első lépés, és a sortáv elállítódna: RSP „LAKATOSMŰHELY” · „ROZSDAMENTES”)
+      const jeloltek = (szor: number, tagas: boolean) => vsz.filter((t) => t !== akt && !sorok.includes(t) && t.meret > a.meret * 0.75 && t.meret < a.meret * 1.5
+        && (!tagas || (/^\p{L}{2,}/u.test(t.s.trim()) && !/^pm\b/i.test(t.s.trim())))
+        && t.y < akt.y - a.meret * 0.6 && t.y > akt.y - Math.max(Math.max(a.meret, t.meret) * szor, koz * 1.25) && Math.abs(kozep(t) - cx) < Math.max(a.szel, t.szel) * 0.75 + Math.max(a.meret, t.meret)
         && (!koz || Math.abs(akt.y - t.y - koz) < koz * 0.25 + Math.max(0, t.meret - a.meret) * 1.2))
         .sort((p, q) => (Math.abs(kozep(p) - cx) + (akt.y - p.y)) - (Math.abs(kozep(q) - cx) + (akt.y - q.y)));
+      let jelolt = jeloltek(1.9, false);
+      if (!jelolt.length && k === 0) jelolt = jeloltek(2.7, true);
       const t = jelolt[0] ? sorEgyesit(jelolt[0]) : undefined;
       if (t && !koz) koz = akt.y - t.y;
       if (!t) break;
