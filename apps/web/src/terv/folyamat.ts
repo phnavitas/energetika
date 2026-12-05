@@ -317,6 +317,9 @@ export function racsBurok(r: NonNullable<AlaprajzFeldolgozas['r']>, lap: Lap, fu
   const pecs = a.magHelyisegek.flatMap((h, i) => (fut.has(i) ? [h.mutato ?? h] : []));
   let rk: ReturnType<typeof racsKontur> = null; try { rk = racsKontur(r, lap, fut, tomeg, pecs); } catch { rk = null; }
   if (!rk) return null;
+  // a rács a tömeget nem darabolhatja: több körvonal, mint a raszteres tömegé – a belső (falvastagság-) mezők a láncon
+  // („240 | 20 | 133 | 20 | 460”) cellahatárként szétvágták (2026-12-05, felmérési alaprajz: 3 körvonal 1 helyett)
+  if (rk.pol.length > tomeg.length) return null;
   const T = (ps: Poligon[]) => ps.reduce((s0, p) => s0 + Math.abs(terulet(p)), 0) * r.mPerPt * r.mPerPt;
   const at = T(tomeg), ar = T(rk.pol);
   if (!(ar >= 0.8 * at && ar <= 1.15 * at)) return null;
@@ -640,9 +643,26 @@ export function tervFolyamat(S: FolyamatAllapot) {
     const felso = new Set(alaprajzLapok().flatMap(({ i: j }) => (typeof S.elemzesek[j] === 'object' ? lapSzintek0(j) : [])).filter((x) => x !== 'P'));
     return [...felso].every((x) => x === 'F');
   };
+  // a metszeten a legfelső szint tetőtér (a tetőtéri padló a legfelső padlószint, térdfala a rajzról vagy feliratról
+  // olvasható, 2 m alatti): a legfelső, címében „emelet”-nek nevezett alaprajz is tetőtér (2026-12-05, felmérési alaprajz:
+  // „EMELET” cím, a metszeten 0,94 m-es térdfal, 43°-os tető)
+  const metszetT = (i: number) => {
+    const tt = S.me?.tetoter, pf = S.me?.szintek.padlo;
+    if (!tt || tt.terdfal === null || tt.terdfal > 2 || tt.padlo === null || !pf || pf.length < 2 || Math.abs(tt.padlo - pf.at(-1)!) > 0.3) return false;
+    // (a térdfal jóval a szint belmagassága alatt: a tető a szint terébe metsz – a teljes magasságú falú, padlásfödémes
+    // emelet nem tetőtér)
+    if (tt.terdfal > (S.me?.szintek.belmagassag.at(-1) ?? 2.5) - 0.5) return false;
+    if (S.lapok[i]?.szerep !== 'alaprajz') return false;
+    const fel = alaprajzLapok().filter(({ i: j }) => typeof S.elemzesek[j] === 'object').map(({ i: j }) => ({ j, sz: lapSzintek0(j) }));
+    if (fel.some((x) => x.sz.includes('T'))) return false;
+    const szam = (sz: string[]) => Math.max(-1, ...sz.map((x) => (x === 'F' ? 0 : x === 'P' ? -1 : Number(x) || -1)));
+    const sajat = lapSzintek0(i); if (sajat.length !== 1 || !(szam(sajat) >= 1)) return false;
+    // a legfelső szint, és a metszet szintszáma szerint ez az utolsó (pl. földszint + egy emelet a metszeten is kettő)
+    return fel.every((x) => szam(x.sz) <= szam(sajat)) && szam(sajat) === pf.length - 1;
+  };
   const lapSzintek = (i: number) => {
     if (S.szintKi[i]) return S.szintKi[i]!;
-    return padloigT(i) ? ['T'] : lapSzintek0(i);
+    return padloigT(i) || metszetT(i) ? ['T'] : lapSzintek0(i);
   };
   /** Kimarad-e a lap az „Összes átvétele” műveletből (alapból a pince). */
   /** A pinceszint alapból kimarad – kivéve, ha van fűtött helyisége (pl. pincei lépcsőház, előtér, gépészet). */

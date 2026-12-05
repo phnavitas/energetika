@@ -109,6 +109,9 @@ const NEM_FAL_RETEG = /b[úu]tor|szaniter|k[üu]lt[ée]ri burkolat|burkolat|ker[
 
 function poliKerulet(p: number[]) { let k = 0; for (let i = 0; i + 3 < p.length; i += 2) k += Math.hypot(p[i + 2]! - p[i]!, p[i + 3]! - p[i + 1]!); return k; }
 function poliTerulet(p: number[]) { let a = 0; for (let i = 0; i + 3 < p.length; i += 2) a += p[i]! * p[i + 3]! - p[i + 2]! * p[i + 1]!; return Math.abs(a / 2); }
+/** A kitöltött alakzat zárt: ha az utolsó pont nem esik az elsőre (a PDF-ben a záró él elhagyható – Matplotlib, 2026-12-05),
+ * a záró él is számít (kitöltésnél a PDF maga zárja). */
+function zartPoli(p: number[]): number[] { const n = p.length; return n >= 6 && (Math.abs(p[0]! - p[n - 2]!) > 1e-6 || Math.abs(p[1]! - p[n - 1]!) > 1e-6) ? [...p, p[0]!, p[1]!] : p; }
 
 /** Falmetszet-e a kitöltés: nem fehér, és a „vastagsága” (2A/K) falnyi. */
 const falFoliaTar = new Map<string, boolean>();
@@ -117,7 +120,7 @@ function falFoliaNev(n: string): boolean { let v = falFoliaTar.get(n); if (v ===
 export function falKitoltes(u: Utvonal, mPerPt: number, maxFal = 0.9): boolean {
   if (u.muvelet === 'stroke') return false;
   let A = 0, K = 0;
-  for (const p of u.pontok) { A += poliTerulet(p); K += poliKerulet(p); }
+  for (const p0 of u.pontok) { const p = zartPoli(p0); A += poliTerulet(p); K += poliKerulet(p); }
   if (K <= 0 || A <= 0) return false;
   const v = 2 * A / K * mPerPt;
   // mintázattal kitöltött felület (sraffozott falmetszet, de burkolatminta is lehet): csak vékony, hosszúkás sáv számít falnak
@@ -315,6 +318,38 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
   const tr = (x: number, y: number): [number, number] => [(x - x0) * ptPx, (y - y0) * ptPx];
   const fal = new Uint8Array(w * h);
   const darabok: [number, number, number, number][] = [];
+  /**
+   * Faldarab(ok) egy kitöltésből: egy alakzat – a befoglalója; több alakzatból álló kitöltés (2026-12-05, Matplotlibbel
+   * rajzolt felmérés: egy útvonal a teljes külső fal, alakzatonként egy falszakasz, a sarkoknál L alakú) – alakzatonként,
+   * és a nem hosszúkás (sarok-) alakzat tengelyirányú éleiből a falvastagságnyira szemközti élpárok közti „karok” is, hogy a
+   * nyílás két oldalán álló, egy vonalba eső falszakaszok párosíthatók legyenek.
+   */
+  const darabFelvesz = (u: Utvonal) => {
+    darabok.push(u.bbox);
+    if (u.pontok.length < 2) return;
+    const maxV0 = maxFal / mPerPt, min0 = 0.15 / mPerPt;
+    for (const p0 of u.pontok) {
+      if (p0.length < 8) continue;
+      const p = zartPoli(p0);
+      let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+      for (let i = 0; i + 1 < p.length; i += 2) { bx0 = Math.min(bx0, p[i]!); bx1 = Math.max(bx1, p[i]!); by0 = Math.min(by0, p[i + 1]!); by1 = Math.max(by1, p[i + 1]!); }
+      const bw = bx1 - bx0, bh = by1 - by0, v = Math.min(bw, bh), l = Math.max(bw, bh);
+      if (v <= maxV0 && l >= Math.max(2 * v, min0)) { darabok.push([bx0, by0, bx1, by1]); continue; }
+      // sarokelem: a vízszintes / függőleges élek párjai (falvastagságnyi távolságban, átfedő hosszal) adják a karokat
+      const vE: [number, number, number][] = [], fE: [number, number, number][] = []; // [a, b, c]
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ax = p[i]!, ay = p[i + 1]!, cx = p[i + 2]!, cy = p[i + 3]!;
+        if (Math.abs(ay - cy) < 0.01 && Math.abs(ax - cx) > min0) vE.push([Math.min(ax, cx), Math.max(ax, cx), ay]);
+        else if (Math.abs(ax - cx) < 0.01 && Math.abs(ay - cy) > min0) fE.push([Math.min(ay, cy), Math.max(ay, cy), ax]);
+      }
+      for (const [E, fg] of [[vE, false], [fE, true]] as const) for (let i = 0; i < E.length; i++) for (let j = i + 1; j < E.length; j++) {
+        const A = E[i]!, B = E[j]!, d = Math.abs(A[2] - B[2]); if (d < 0.04 / mPerPt || d > maxV0) continue;
+        const a = Math.max(A[0], B[0]), b = Math.min(A[1], B[1]); if (b - a < Math.max(2 * d, min0)) continue;
+        const c0 = Math.min(A[2], B[2]), c1 = Math.max(A[2], B[2]);
+        darabok.push(fg ? [c0, a, c1, b] : [a, c0, b, c1]);
+      }
+    }
+  };
   // először a színes (nem fehér) falmetszet-kitöltések, aztán a fehér falmagok – utóbbi csak akkor fal, ha hosszanti
   // oldala színes falréteghez (vakolat, falazat, hőszigetelés) simul; a bútor, ajtólap fehér kitöltése nem ilyen
   // terepburkolat (kavicssáv, zúzottkő): sok apró „kő” elem a kitöltésben – nem fal, hanem külső tér
@@ -368,7 +403,7 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
     }
     if (feher(u.toltoSzin)) { feherJeloltek.push(u); if (u.reteg && falFoliaNev(u.reteg)) feherFal.push(u); continue; }
     poliRajzol(fal, w, h, u.pontok, tr); stilusRajzol(u, false);
-    darabok.push(u.bbox);
+    darabFelvesz(u);
   }
   if (b.vastagVonalFal) {
     // vastag (fal-) vonalak: a vonalvastagságnyi sávot rajzoljuk ki
@@ -605,7 +640,7 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
         for (const [cx, cy, sz, l] of sraffIdx.get(gx * 100000 + gy) ?? []) if (cx > bx0 && cx < bx1 && cy > by0 && cy < by1 && l >= rov * 0.4) { const kk = Math.round(sz / 5); const t = szogek.get(kk) ?? []; t.push(vizsz ? cx : cy); szogek.set(kk, t); }
       if (Math.max(0, ...[...szogek.values()].map((t) => t.length)) < 3) continue;
       poliRajzol(fal, w, h, u.pontok, tr); poliRajzol(reteg, w, h, u.pontok, tr); stilusRajzol(u, true);
-      darabok.push(u.bbox); sraffozott.add(u); feherJeloltek.splice(k, 1);
+      darabFelvesz(u); sraffozott.add(u); feherJeloltek.splice(k, 1);
     }
   }
   const vanSzines = darabok.length > 0;
@@ -652,7 +687,7 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
       if (!ok) continue;
     poliRajzol(fal, w, h, u.pontok, tr); stilusRajzol(u, false);
     if (vanSzines) poliRajzol(reteg, w, h, u.pontok, tr);
-    darabok.push(u.bbox);
+    darabFelvesz(u);
   }
   // rétegzett lapon a fal- / válaszfal-fólia fehér kitöltése maga a falmetszet (a falazat mintázat nélkül, fehérrel
   // kitöltve, fekete körvonallal – Tata-Nyárfa), ha a fenti szabályok ennek zömét nem vették falnak: ilyenkor mind fal,
@@ -665,7 +700,7 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
     // falrétegen lévő kevés fehér elem – áthidaló, kémény, takarás – nem fal; Kömlőd)
     const ffM = new Uint8Array(w * h); for (const u of feherFal) poliRajzol(ffM, w, h, u.pontok, tr);
     let ffN = 0, falN = 0; for (let i = 0; i < w * h; i++) { if (ffM[i] && !fal[i]) ffN++; if (fal[i]) falN++; }
-    if (fal0 < 0.5 * ossz && ffN >= 0.5 * falN) for (const u of feherFal) { if (kozepFal(u)) continue; poliRajzol(fal, w, h, u.pontok, tr); stilusRajzol(u, false); poliRajzol(reteg, w, h, u.pontok, tr); darabok.push(u.bbox); }
+    if (fal0 < 0.5 * ossz && ffN >= 0.5 * falN) for (const u of feherFal) { if (kozepFal(u)) continue; poliRajzol(fal, w, h, u.pontok, tr); stilusRajzol(u, false); poliRajzol(reteg, w, h, u.pontok, tr); darabFelvesz(u); }
   }
   // apró, elszigetelt kitöltések (bútor, oszlopjel) nem falak: csak a falhálózat nagy összefüggő részei maradnak
   {
@@ -682,7 +717,10 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
       // zömök, kis folt (fotel, asztal, oszlopjel) – a vékony, hosszúkás darab (válaszfal) marad
       // (a nyílások közti rövid falpillér is kis folt, de rétegzett vagy hosszúkás – az marad)
       const oldalak = [bx1 - bx0 + 1, by1 - by0 + 1].sort((a, b) => a - b);
-      const zomok = sor.length * px * px < 1.2 && oldalak[0]! * px > 0.35 && (oldalak[1]! / oldalak[0]! < 1.8 || oldalak[0]! * px > 0.65) && !sor.some((q) => reteg[q]);
+      // (a folt tömör: befoglalójának legalább fele kitöltött – a nyílások közti L alakú falcsonk – falsarok és csatlakozó
+      // válaszfal – ritkás, az nem bútor; 2026-12-05, felmérési alaprajz)
+      const zomok = sor.length * px * px < 1.2 && oldalak[0]! * px > 0.35 && (oldalak[1]! / oldalak[0]! < 1.8 || oldalak[0]! * px > 0.65) && !sor.some((q) => reteg[q])
+        && sor.length >= 0.5 * oldalak[0]! * oldalak[1]!;
       meret.push(zomok || sor.length * px * px < 0.05 ? 0 : sor.length);
     }
     for (let i = 0; i < w * h; i++) if (fal[i] && !meret[komp[i]!]) fal[i] = 0;
@@ -745,6 +783,21 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
       for (const u of index.get(gx * 100000 + gy) ?? []) if (u.bbox[2] > r[0] + 0.3 && u.bbox[0] < r[2] - 0.3 && u.bbox[3] > r[1] + 0.3 && u.bbox[1] < r[3] - 0.3) talalt.add(u);
     return talalt.size;
   };
+  // ajtó nyitásíve a rés mellett (2026-12-05, felmérési alaprajz: a külső ajtó résében nincs tok- / küszöbvonal, csak a
+  // nyitásív és az ajtólap): ív (görbe útvonal), amelynek mérete a rés szélességével egyezik (sugár = ajtólap ≈ nyílás,
+  // 0,75–1,3-szoros), és a középpontja a rés közepétől legfeljebb egy résszélességnyire van – a rés ajtó, nem átjáró
+  const ajtoIvNyilas = (r: [number, number, number, number], res: number) => {
+    const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
+    for (let gx = Math.floor((cx - 1.5 * res) / RACS); gx <= Math.floor((cx + 1.5 * res) / RACS); gx++) for (let gy = Math.floor((cy - 1.5 * res) / RACS); gy <= Math.floor((cy + 1.5 * res) / RACS); gy++)
+      for (const u of index.get(gx * 100000 + gy) ?? []) {
+        if (!u.gorbe || u.muvelet === 'fill') continue;
+        const bw = u.bbox[2] - u.bbox[0], bh = u.bbox[3] - u.bbox[1], m = Math.max(bw, bh);
+        if (m < 0.75 * res || m > 1.3 * res || Math.min(bw, bh) < 0.4 * res) continue;
+        const ux = (u.bbox[0] + u.bbox[2]) / 2, uy = (u.bbox[1] + u.bbox[3]) / 2;
+        if (Math.hypot(ux - cx, uy - cy) <= 1.0 * res) return true;
+      }
+    return false;
+  };
   // nyílások áthidalása: egy egyenesbe eső, azonos falsávba tartozó faldarabok közti rés (ablak, ajtó) lezárása,
   // ha a résben nyílászáró rajzeleme van (az üres rés átjáró, nem nyílás)
   const nyilas = new Uint8Array(w * h);
@@ -767,7 +820,7 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
       if (!legjobb || res < 0.01) continue;
       const ya = Math.max(A[1], legjobb[1]), yb = Math.min(A[3], legjobb[3]);
       const resT: [number, number, number, number] = fuggo ? [ya, A[2], yb, legjobb[0]] : [A[2], ya, legjobb[0], yb];
-      if (nyilasbanElemek(resT) < 2) continue;
+      if (nyilasbanElemek(resT) < 2 && !ajtoIvNyilas(resT, res)) continue;
       const t = fuggo ? (x: number, y: number) => tr(y, x) : tr;
       const [ax, ay] = t(A[2], ya), [bx, by] = t(legjobb[0], yb);
       for (let y = Math.max(0, Math.floor(Math.min(ay, by))); y <= Math.min(h - 1, Math.ceil(Math.max(ay, by)) - 1); y++)
@@ -973,7 +1026,7 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
       // a sáv közepén haladva a fal végétől a következő falpixelig
       const kozep = vizsz ? (q[1] + q[3]) / 2 : (q[0] + q[2]) / 2;
       const veg = vizsz ? (irany > 0 ? q[2] : q[0]) : (irany > 0 ? q[3] : q[1]);
-      let talalt: number | null = null; let szabadVolt = false;
+      let talalt: number | null = null; let szabadVolt = false; let szabadKezd = veg;
       for (let t = 0.5 / ptPx; t <= maxVeg; t += 0.5 / ptPx) {
         const pos = veg + irany * t;
         const [rx, ry] = vizsz ? tr(pos, kozep) : tr(kozep, pos);
@@ -981,12 +1034,14 @@ export function raszterEpit(lap: Lap, mPerPt: number, magok: { x: number; y: num
         const i = yi * w + xi;
         if (nyilas[i]) break; // már áthidalt
         if (fal[i]) { if (szabadVolt) talalt = pos; else { talalt = null; } if (szabadVolt) break; else continue; }
+        if (!szabadVolt) szabadKezd = pos - irany * 0.5 / ptPx;
         szabadVolt = true;
       }
       if (talalt === null || Math.abs(talalt - veg) < 0.08 / mPerPt) continue;
       const a = Math.min(veg, talalt), b = Math.max(veg, talalt);
       const resT: [number, number, number, number] = vizsz ? [a, q[1], b, q[3]] : [q[0], a, q[2], b];
-      if (nyilasbanElemek(resT) < 2) continue;
+      // (az ajtóív mérete a szabad résszel vethető össze – a darab vége és a rés kezdete közt fal is lehet)
+      if (nyilasbanElemek(resT) < 2 && !ajtoIvNyilas(resT, Math.abs(talalt - szabadKezd))) continue;
       const [ax, ay] = tr(resT[0], resT[1]), [bx, by] = tr(resT[2], resT[3]);
       for (let y = Math.max(0, Math.floor(ay)); y <= Math.min(h - 1, Math.ceil(by) - 1); y++)
         for (let x = Math.max(0, Math.floor(ax)); x <= Math.min(w - 1, Math.ceil(bx) - 1); x++) if (!fal[y * w + x]) nyilas[y * w + x] = 1;

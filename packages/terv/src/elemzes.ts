@@ -117,7 +117,14 @@ export function lapSzerep(lap: Lap, fajlnev = '', tobbLapos = false): { szerep: 
     const fel = tars(t, true), le = tars(t, false);
     return [fel, t, le].filter(Boolean).map((v) => v!.s.trim()).join(' ');
   };
-  const cim = nagy ? sorral(nagy) : [...new Set(jeloltek.filter((t) => t.meret >= legnagyobb - 0.5).map((t) => sorral(t)))].join(' · ');
+  let cim = nagy ? sorral(nagy) : [...new Set(jeloltek.filter((t) => t.meret >= legnagyobb - 0.5).map((t) => sorral(t)))].join(' · ');
+  // a rajzpecsét fő címe csak a szint („FÖLDSZINT”, „EMELET”, „TETŐTÉR”), alatta kisebb betűvel „… alaprajz” (2026-12-05,
+  // felmérési alaprajz): a szint is a cím része – a lapválasztóban és a szint meghatározásához
+  if (cim && !nagy) {
+    const SZINT_CIM = /^(f[öo]ldszint|fszt\.?|(?:\d+\.|els[őo]|m[áa]sodik|harmadik)?\s*emelet|tet[őo]t[ée]r|pince|alagsor|szuter[ée]n|padl[áa]st[ée]r)$/i;
+    const sz0 = lap.szovegek.filter((t) => SZINT_CIM.test(t.s.trim()) && t.meret >= 1.25 * legnagyobb).sort((a, b) => b.meret - a.meret)[0];
+    if (sz0) cim = `${sz0.s.trim().charAt(0).toUpperCase()}${sz0.s.trim().slice(1).toLowerCase()} – ${cim}`;
+  }
   // szöveges dokumentum (műszaki leírás): fájlnév szerint, vagy rajzcím nélküli, kevés vonalú, hosszú mondatos lap
   const fn = fajlnev.normalize('NFC');
   const mondat = lap.szovegek.filter((t) => t.s.trim().length >= 50).length;

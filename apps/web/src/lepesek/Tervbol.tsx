@@ -2021,7 +2021,9 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
                 {aiTokenAll ? (
                   <button class="gomb halk-gomb" disabled={ai?.fut} onClick={() => void aiFuttat()} title="A rajz hőburok körüli kivágata (szövegmező nélkül) a felismert eredménnyel egy képfelismerő modellnek; a válasz itt jelenik meg.">{ai?.fut ? 'AI-ellenőrzés fut…' : 'AI-ellenőrzés (kép a felismeréssel)'}</button>
                 ) : (
-                  <span class="halkabb" style="display:inline-flex;gap:6px;align-items:center"><label style="display:inline-flex;gap:6px;align-items:center">AI-token: <input type="password" size={22} value={aiTokenBe} onInput={(e) => setAiTokenBe((e.target as HTMLInputElement).value)}
+                  <span class="halkabb" style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="gomb halk-gomb" disabled title="Előbb add meg az AI-tokent (jobbra)">AI-ellenőrzés (kép a felismeréssel)</button>
+                    <span>– az indításhoz az AI-token kell (a Navitherm szerverén beállított AI_TOKEN; egyszer megadva ez a gép megjegyzi):</span>
+                    <label style="display:inline-flex;gap:6px;align-items:center">AI-token: <input type="password" size={22} value={aiTokenBe} onInput={(e) => setAiTokenBe((e.target as HTMLInputElement).value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && aiTokenBe.trim()) { aiTokenMent(aiTokenBe.trim()); setAiTokenAll(true); setAiTokenBe(''); } }} /></label>
                     <button class="gomb halk-gomb" disabled={!aiTokenBe.trim()} onClick={() => { aiTokenMent(aiTokenBe.trim()); setAiTokenAll(true); setAiTokenBe(''); }}>Mentés</button></span>
                 )}

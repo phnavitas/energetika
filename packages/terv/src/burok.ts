@@ -298,6 +298,24 @@ function futottZsebek(r: Raszter, futott: ReadonlySet<number>, tilto: { x: numbe
 }
 
 /**
+ * A kifolyt rész nyitott (fal nélküli) kapcsolatban áll egy másik fűtött helyiséggel – közlekedő, nyitott lépcsőtér,
+ * előtér, amelynek csak egy része kapott pecsétet (2026-12-05, felmérési alaprajz: az előszoba–lépcsőtér–előtér sávban
+ * három pecsét, a lépcsőtér pecsét nélkül): a túlfolyás fűtött belső tér, nem kivágandó.
+ */
+function nyitottFutott(r: Raszter, ri: number, cellak: number[], futott: ReadonlySet<number>): boolean {
+  if (!cellak.length) return false;
+  const W = r.w, N = W * r.h; let db = 0;
+  for (const k of cellak) {
+    const x = k % W;
+    for (const n of [x > 0 ? k - 1 : -1, x < W - 1 ? k + 1 : -1, k - W, k + W]) {
+      if (n < 0 || n >= N) continue; const c = r.cimke[n]!;
+      if (c >= 2 && c - 2 !== ri && futott.has(c - 2) && ++db >= Math.max(3, Math.round(0.5 / r.px))) return true;
+    }
+  }
+  return false;
+}
+
+/**
  * A helyiség raszterének „kifolyt” része: ha a felismert terület jóval nagyobb a pecsétben írtnál (a válaszfal vagy egy
  * át nem hidalt nyílás résén át a szomszédos, helyiségként fel nem ismert térbe folyt), a ≤ 0,9 m-es nyakon túli
  * részek közül azok, amelyek a pecsét pontját nem tartalmazzák. A levágás csak akkor érvényes, ha a maradék a
@@ -451,7 +469,7 @@ export function burokAuto(r: Raszter, futott: ReadonlySet<number>, zsebTilto?: {
     // a helyiségek befoglalója és cellaszáma egy menetben
     const bb = new Map<number, [number, number, number, number, number]>();
     for (let k = 0; k < w * h; k++) { const c = r.cimke[k]!; if (c < 2) continue; const x = k % w, y = (k / w) | 0; const b = bb.get(c - 2); if (!b) bb.set(c - 2, [x, y, x, y, 1]); else { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; b[4]++; } }
-    for (const v of vart) { const b = bb.get(v.ri); if (!b || !futott.has(v.ri) || b[4] * r.px * r.px < 1.4 * v.A + 1) continue; for (const k of kifolytCellak(r, v.ri, v.A, v.x, v.y, b)) m[k] = 0; }
+    for (const v of vart) { const b = bb.get(v.ri); if (!b || !futott.has(v.ri) || b[4] * r.px * r.px < 1.4 * v.A + 1) continue; const kc = kifolytCellak(r, v.ri, v.A, v.x, v.y, b); if (!nyitottFutott(r, v.ri, kc, futott)) for (const k of kc) m[k] = 0; }
   }
   if (zsebTilto) for (const k of futottZsebek(r, futott, zsebTilto)) m[k] = 1;
   for (const k of belsoZsebek(r, m, futott, zsebTilto)) m[k] = 1;
@@ -1113,7 +1131,7 @@ export function burokTomeg(r: Raszter, futott: ReadonlySet<number>, zsebTilto?: 
   if (vart) {
     const bb = new Map<number, [number, number, number, number, number]>();
     for (let k = 0; k < N; k++) { const c = r.cimke[k]!; if (c < 2) continue; const x = k % w, y = (k / w) | 0; const b = bb.get(c - 2); if (!b) bb.set(c - 2, [x, y, x, y, 1]); else { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; b[4]++; } }
-    for (const v of vart) { const b = bb.get(v.ri); if (!b || !futott.has(v.ri) || b[4] * r.px * r.px < 1.4 * v.A + 1) continue; for (const k of kifolytCellak(r, v.ri, v.A, v.x, v.y, b)) H[k] = 0; }
+    for (const v of vart) { const b = bb.get(v.ri); if (!b || !futott.has(v.ri) || b[4] * r.px * r.px < 1.4 * v.A + 1) continue; const kc = kifolytCellak(r, v.ri, v.A, v.x, v.y, b); if (!nyitottFutott(r, v.ri, kc, futott)) for (const k of kc) H[k] = 0; }
   }
   if (zsebTilto) for (const k of futottZsebek(r, futott, zsebTilto)) H[k] = 1;
   // (feliratok: a lap megnevező feliratai – a feliratos külső zseb – erkély, terasz – nem belső tér)

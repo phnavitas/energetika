@@ -741,14 +741,19 @@ export interface SzintEredmeny {
   figyelmeztetes: string[];
 }
 
-const SZINT = /^([±+\-−–]?)\s?(\d{1,3}[,.]\d{2,3})(?:\s*=\s*[\d.,\s]+m\s*Bf\.?)?$/i;
+// (a jel után megnevezés is állhat: „+8,43 gerinc”, „+3,99 tetősík/falsík”, „−0,50 terep” – 2026-12-05, felmérési metszet)
+const SZINT = /^([±+\-−–]?)\s?(\d{1,3}[,.]\d{2,3})(?:\s*=\s*[\d.,\s]+m\s*Bf\.?)?(?:\s+(\p{L}[\p{L}\s/.\-]*))?$/iu;
+/** A szintjel megnevezése szerint: gerinc, térdfal (tetősík és falsík metszése, eresz), terep. */
+const JEL_GERINC = /gerinc/i, JEL_TERDFAL = /t[ée]rdfal|tet[őo]s[íi]k\s*\/\s*fals[íi]k|fals[íi]k\s*\/\s*tet[őo]s[íi]k|eresz/i, JEL_TEREP = /terep/i;
 
 export function szintekKeres(sz: Szoveg[]): SzintEredmeny {
   const jelek = sz.filter((t) => Math.abs(t.szog) < 2).map((t) => ({ t, m: SZINT.exec(szovegJavit(t.s)) })).filter((x) => x.m && (x.m[1] || /,\d{2}$/.test(x.m[2]!)))
     .filter((x) => x.m![1] !== '' || x.t.s.includes('±'))
-    .map((x) => ({ x: x.t.x, y: x.t.y, ertek: (x.m![1] === '-' || x.m![1] === '−' || x.m![1] === '–' ? -1 : 1) * szamErtek(x.m![2]!), meret: x.t.meret }));
+    .map((x) => ({ x: x.t.x, y: x.t.y, ertek: (x.m![1] === '-' || x.m![1] === '−' || x.m![1] === '–' ? -1 : 1) * szamErtek(x.m![2]!), meret: x.t.meret, cimke: x.m![3] ?? '' }));
   const fig: string[] = [];
-  const fuggoMeretek = sz.filter((t) => Math.abs(Math.abs(t.szog) - 90) < 3 && /^\d,\d{2}$/.test(t.s.trim())).map((t) => szamErtek(t.s));
+  // függőleges méretszámok méterben („2,75”), ill. centiméterben („275” – felmérési metszet)
+  const fuggoMeretek = sz.filter((t) => Math.abs(Math.abs(t.szog) - 90) < 3 && (/^\d,\d{2}$/.test(t.s.trim()) || /^\d{2,3}$/.test(t.s.trim())))
+    .map((t) => (/^\d{2,3}$/.test(t.s.trim()) ? Number(t.s.trim()) / 100 : szamErtek(t.s))).filter((v) => v >= 0.2 && v <= 6);
   if (!jelek.length) return { szintek: [], szintszam: 1, belmagassag: [], padlo: [], figyelmeztetes: ['Szintmagasság-jelet (pl. „±0,00”, „+2,70”) nem találtam a metszeten.'] };
   // oszlopok: közel azonos x
   const oszlopok: (typeof jelek)[] = [];
@@ -757,6 +762,8 @@ export function szintekKeres(sz: Szoveg[]): SzintEredmeny {
   const kulsoErtekek = new Set<number>();
   // (csak a negatív – terep alatti – értékek; a pozitív szintjelek a homlokzati oszlopban is valódi szintek lehetnek)
   for (const o of oszlopok) if (o.some((j) => j.ertek < 0) && !o.some((j) => j.ertek === 0)) for (const j of o) if (j.ertek < 0) kulsoErtekek.add(j.ertek);
+  // a megnevezett terepszint, gerinc, térdfal sem padló- / födémszint
+  for (const j of jelek) if (JEL_TEREP.test(j.cimke) || JEL_GERINC.test(j.cimke) || JEL_TERDFAL.test(j.cimke)) kulsoErtekek.add(j.ertek);
   const belso = oszlopok.filter((o) => o.some((j) => j.ertek === 0));
   const ertekek = [...new Set((belso.length ? belso.flat() : jelek).map((j) => j.ertek))].sort((a, b) => a - b);
   const belsoTiszta = ertekek.filter((v) => v === 0 || !kulsoErtekek.has(v) || !belso.length);
@@ -794,8 +801,10 @@ export function szintekKeres(sz: Szoveg[]): SzintEredmeny {
   let { padlo, bm } = lanc(belsoTiszta.includes(0) ? 0 : belsoTiszta[0]!);
   if (!belsoTiszta.includes(0) && kozel0.length && !padlo.some((v) => v >= -0.6 && v <= 0.6)) ({ padlo, bm } = lanc(kozel0[0]!));
   if (!bm.length) fig.push('A belmagasságot nem tudtam megállapítani a szintjelekből – add meg kézzel.');
-  const terep = [...kulsoErtekek].filter((v) => v < 0 && v > -0.6).sort((a, b) => b - a)[0];
-  const gerinc = Math.max(...jelek.map((j) => j.ertek));
+  const terepJel = jelek.find((j) => JEL_TEREP.test(j.cimke) && j.ertek <= 0 && j.ertek > -2);
+  const terep = terepJel ? terepJel.ertek : [...kulsoErtekek].filter((v) => v < 0 && v > -0.6).sort((a, b) => b - a)[0];
+  const gerincJel = jelek.filter((j) => JEL_GERINC.test(j.cimke)).map((j) => j.ertek);
+  const gerinc = gerincJel.length ? Math.max(...gerincJel) : Math.max(...jelek.map((j) => j.ertek));
   return { szintek: [...new Set(jelek.map((j) => j.ertek))].sort((a, b) => a - b), szintszam: Math.max(1, bm.length), belmagassag: bm, padlo, terepszint: terep, gerinc, figyelmeztetes: fig };
 }
 
@@ -830,11 +839,11 @@ export function tetoterKeres(sz: Szoveg[], szintek: SzintEredmeny): TetoterAdat 
   }
   if (!szogek.size) return null;
   const hajlas = [...szogek.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]![0];
-  const jelek = sz.map((t) => ({ t, m: /^\+\s?(\d{1,2}[,.]\d{2})$/.exec(szovegJavit(t.s).trim()) })).filter((x) => x.m).map((x) => ({ x: x.t.x, y: x.t.y, v: szamErtek(x.m![1]!) }));
+  const jelek = sz.map((t) => ({ t, m: /^\+\s?(\d{1,2}[,.]\d{2})(?:\s+(\p{L}[\p{L}\s/.\-]*))?$/u.exec(szovegJavit(t.s).trim()) })).filter((x) => x.m).map((x) => ({ x: x.t.x, y: x.t.y, v: szamErtek(x.m![1]!), cimke: x.m![2] ?? '' }));
   // a tetőtéri kész padló: a legfelső padlószint (a födém teteje) feletti 0,3 m-en belüli legmagasabb jel; a kalapfödém
   // alsó síkja a legfelső szint mennyezete
   const zf = szintek.padlo.at(-1), bmf = szintek.belmagassag.at(-1);
-  const z0 = zf === undefined ? undefined : Math.max(zf, ...jelek.map((j) => j.v).filter((v) => v > zf && v <= zf + 0.3));
+  const z0 = zf === undefined ? undefined : Math.max(zf, ...jelek.filter((j) => !j.cimke).map((j) => j.v).filter((v) => v > zf && v <= zf + 0.3));
   const belmagassag = zf !== undefined && bmf !== undefined && z0 !== undefined ? Math.round((zf + bmf - z0) * 100) / 100 : null;
   let terdfal: number | null = null;
   if (z0 !== undefined) {
@@ -844,6 +853,8 @@ export function tetoterKeres(sz: Szoveg[], szintek: SzintEredmeny): TetoterAdat 
       if (jo) { const h = Math.round((jo.v - z0) * 100) / 100; db.set(h, (db.get(h) ?? 0) + 1); }
     }
     if (db.size) terdfal = [...db.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+    // a szintjel saját megnevezése: „+3,99 tetősík/falsík”, „+4,04 térdfal”, „eresz”
+    if (terdfal === null) { const j = jelek.find((q) => JEL_TERDFAL.test(q.cimke) && q.v - z0 >= 0.2 && q.v - z0 <= 2); if (j) terdfal = Math.round((j.v - z0) * 100) / 100; }
   }
   let terdfalTipp: number | null = null;
   if (z0 !== undefined && terdfal === null) {

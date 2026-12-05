@@ -115,8 +115,29 @@ export function pecsetek(sz: Szoveg[]): TervHelyiseg[] {
   // a területfelirat előtagja: „H: 19,05 m²” (hasznos), „A=”, „T:”, „Ah:” – maga a szám a terület
   // (az egybetűs előtag nagybetűs: a kisbetűs „h = 1,00 m” korlát- / mellvédmagasság, nem terület)
   const ELOTAG = /^(?:H|A|T|[Aa]h|[Aa]hasz|[Hh]asznos|N[Tt]|N[Ee][Tt])\s*[:=]\s*/;
+  // egy sor szétvágott feliratai („E01” · „Loggia”, „F11” · „Fedett terasz” – 2026-12-05, felmérési alaprajz): az azonos
+  // sorban, azonos betűméretben, legfeljebb 1,2 betűnyi hézaggal egymás mellett álló feliratok egy sorként
+  const sorEgyesit = (t: Szoveg): Szoveg => {
+    const sor = [t];
+    for (let valt = true; valt;) {
+      valt = false;
+      for (const u of vsz) {
+        if (sor.includes(u) || Math.abs(u.y - t.y) > 0.3 * t.meret || Math.abs(u.meret - t.meret) > 0.15 * t.meret) continue;
+        const bal = Math.min(...sor.map((x) => x.x)), jobb = Math.max(...sor.map((x) => x.x + x.szel));
+        if (u.x > jobb + 1.2 * t.meret || u.x + u.szel < bal - 1.2 * t.meret) continue;
+        if (TERULET.test(szovegJavit(u.s))) continue;
+        sor.push(u); valt = true;
+      }
+    }
+    if (sor.length === 1) return t;
+    sor.sort((p, q) => p.x - q.x);
+    const x = sor[0]!.x, jobb = Math.max(...sor.map((q) => q.x + q.szel));
+    return { ...t, s: sor.map((q) => q.s.trim()).join(' '), x, szel: jobb - x };
+  };
   for (const a of vsz) {
-    const s = szovegJavit(a.s).replace(ELOTAG, '');
+    // (a terület után zárójeles / gondolatjeles megjegyzés állhat: „4,52 m² (393×115)”, „6,18 m² (hird.: 5,5)”)
+    const s0 = szovegJavit(a.s).replace(ELOTAG, '');
+    const s = TERULET.test(s0) ? s0 : (() => { const q = s0.replace(/\s+[(–—-].*$/, ''); return TERULET.test(q) ? q : s0; })();
     const m = TERULET.exec(s);
     // a „m” nélküli szám csak akkor terület, ha közvetlenül utána felső indexű „2” vagy „m²” áll
     let ter: number | null = m ? szamErtek(m[1]!) : null;
@@ -126,6 +147,10 @@ export function pecsetek(sz: Szoveg[]): TervHelyiseg[] {
       if (!kov) continue;
       ter = szamErtek(s);
     }
+    // táblázat (helyiségjegyzék, kimutatás) oszlopa: a terület alatt / fölött 2,6 betűméreten belül legalább két másik,
+    // egy oszlopba igazított terület – helyiségpecsétben legfeljebb kettő áll egymás alatt (hasznos / teljes); a fejléc
+    // („számított”, „hirdetés”) így nem lesz helyiségnév (2026-12-05, felmérési alaprajz: „számított 7,99 m²” a lap aljáról)
+    if (vsz.filter((t) => t !== a && TERULET.test(szovegJavit(t.s).replace(ELOTAG, '')) && Math.abs(kozep(t) - kozep(a)) < 1.5 * a.meret && Math.abs(t.y - a.y) < 2.6 * a.meret * 2 && Math.abs(t.meret - a.meret) < 0.25 * a.meret).length >= 2) continue;
     // két területsor („H: 4,06 m²” hasznos és alatta „T: 6,48 m²” teljes): a pecsét az alsóból indul, a teljes
     // (geometriai) alapterülettel – a hőburok felületeihez ez kell
     const teruletSor = (t: Szoveg) => { const q = szovegJavit(t.s); return ELOTAG.test(q) && /^\d{1,4}[,.]\d{1,2}\s*(m\s*(²|2)?)?$/.test(q.replace(ELOTAG, '')); };
@@ -140,12 +165,13 @@ export function pecsetek(sz: Szoveg[]): TervHelyiseg[] {
     let akt = a; const cx = kozep(a);
     let koz = 0; // sortávolság: az első lépés rögzíti, a többi ehhez igazodik
     for (let k = 0; k < 6; k++) {
-      // a név / kód sora nagyobb betűs is lehet (pl. 8 pt-os „NAPPALI” a 6 pt-os burkolat és terület fölött)
+      // a név / kód sora nagyobb betűs is lehet (pl. 8 pt-os „NAPPALI” a 6 pt-os burkolat és terület fölött); a sortáv
+      // tágas is lehet (felmérési vázlat: 6 pt-os betű 14 pt-os sorokban – 2,3 betűméret), az első lépés után a sortávhoz igazodik
       const jelolt = vsz.filter((t) => t !== akt && !sorok.includes(t) && t.meret > a.meret * 0.75 && t.meret < a.meret * 1.5
-        && t.y < akt.y - a.meret * 0.6 && t.y > akt.y - Math.max(a.meret, t.meret) * 1.9 && Math.abs(kozep(t) - cx) < Math.max(a.szel, t.szel) * 0.75 + Math.max(a.meret, t.meret)
+        && t.y < akt.y - a.meret * 0.6 && t.y > akt.y - Math.max(Math.max(a.meret, t.meret) * (k === 0 ? 2.7 : 1.9), koz * 1.25) && Math.abs(kozep(t) - cx) < Math.max(a.szel, t.szel) * 0.75 + Math.max(a.meret, t.meret)
         && (!koz || Math.abs(akt.y - t.y - koz) < koz * 0.25 + Math.max(0, t.meret - a.meret) * 1.2))
         .sort((p, q) => (Math.abs(kozep(p) - cx) + (akt.y - p.y)) - (Math.abs(kozep(q) - cx) + (akt.y - q.y)));
-      const t = jelolt[0];
+      const t = jelolt[0] ? sorEgyesit(jelolt[0]) : undefined;
       if (t && !koz) koz = akt.y - t.y;
       if (!t) break;
       const ts = szovegJavit(t.s);
