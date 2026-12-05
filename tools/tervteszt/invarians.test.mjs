@@ -119,7 +119,7 @@ test('ENE_AV_RATIO: valószínűtlen arány', () => {
   const b = alap(); b.projekt.feluletek.push({ nev: 'x', fajta: 'opak', hatar: 'kulso', hajlasszog: 0, A: 2000 });
   assert.ok(checkInvariants(b).violations.some((v) => v.ruleId === 'ENE_AV_RATIO' && v.severity === 'HARD_FAIL'));
 });
-test('ENE_FACADE_VS_WALLS: túlbecsült homlokzat', () => {
+test('ENE_FACADE_VS_WALLS: túlbecsült homlokzat (bruttó)', () => {
   const b = alap(); b.projekt.feluletek[0].A = 120;
   assert.ok(szabalyok(checkInvariants(b)).includes('ENE_FACADE_VS_WALLS'));
 });

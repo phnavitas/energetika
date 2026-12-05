@@ -131,7 +131,7 @@ function rajzol() {
         ${gombok(t.id, 'rooms', [['program', 'A program listája helyes'], ['jegyzek', 'A jegyzék a referencia', !jegyzekDb]])}
       </section>
       <section class="blokk ${j.surfaces?.verified ? 'ok' : ''}" style="grid-column:1/-1">${blokkFej(t.id, 'surfaces')}
-        <div class="scroll"><table><thead><tr><th>tájolás</th><th>program, m² (nettó)</th></tr></thead><tbody>${Object.entries(t.program.homlokzat).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="sz">${sz(v)}</td></tr>`).join('')}<tr><td><b>összesen</b></td><td class="sz"><b>${sz(Object.values(t.program.homlokzat).reduce((a, b) => a + b, 0))}</b></td></tr>${winw ? `<tr><td><b>WinWatt</b> (nettó)</td><td class="sz elt">${sz(winw.kulsoFalNetto)}</td></tr>` : ''}</tbody></table></div>
+        <div class="scroll"><table><thead><tr><th>tájolás</th><th>program, m² (bruttó, ablakkal)</th></tr></thead><tbody>${Object.entries(t.program.homlokzat).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="sz">${sz(v)}</td></tr>`).join('')}<tr><td><b>összesen</b></td><td class="sz"><b>${sz(Object.values(t.program.homlokzat).reduce((a, b) => a + b, 0))}</b></td></tr>${winw ? `<tr><td><b>WinWatt</b> (bruttó)</td><td class="sz elt">${sz(winw.kulsoFalBrutto)}</td></tr>` : ''}</tbody></table></div>
         ${gombok(t.id, 'surfaces', [['winwatt', 'A WinWatt a referencia', !winw], ['program', 'A program értéke helyes']])}
       </section>
       <section class="blokk" style="grid-column:1/-1"><h3>Megjegyzés</h3>
@@ -151,7 +151,7 @@ function adatBlokk(t, k, forras) {
   }
   if (k === 'levels') return { data: t.program.levelData.map((s) => ({ id: s.id, z0: s.z0, h: s.h })) };
   if (k === 'rooms') return { data: (forras === 'jegyzek' ? t.jegyzek : t.program.rooms).map((r) => ({ code: r.code ?? null, name: r.name, areaM2: r.areaM2, level: r.level, heated: r.heated ?? null })) };
-  if (k === 'surfaces') return forras === 'winwatt' ? { data: [{ type: 'external_wall', orientation: '*', netAreaM2: t.winwatt.kulsoFalNetto, tolerancePct: 10 }] }
+  if (k === 'surfaces') return forras === 'winwatt' ? { data: [{ type: 'external_wall', orientation: '*', netAreaM2: t.winwatt.kulsoFalBrutto, tolerancePct: 5 }] }
     : { data: Object.entries(t.program.homlokzat).map(([o, v]) => ({ type: 'external_wall', orientation: o, netAreaM2: v, tolerancePct: 4 })) };
 }
 async function ment(id, valtozas, szoveg) {

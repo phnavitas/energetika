@@ -167,24 +167,26 @@ export function checkInvariants({ projekt, epulet, ellenor }) {
   if (!projekt) { skipped.add('ENE_AV_RATIO'); skipped.add('ENE_FACADE_VS_WALLS'); skipped.add('ENE_GLAZING_RATIO'); }
   else {
     // A/V: a lehűlő felület a felületlistából, a térfogat a fűtött helyiségekből bruttósítva (szintmagasság × 1,1)
-    const A = fel.filter((f) => f.fajta !== 'nyilaszaro').reduce((q, f) => q + (f.A ?? 0), 0) + nyA;
+    // (a falhoz kötött nyílászáró a bruttó falfelületben benne van)
+    const A = fel.filter((f) => f.fajta !== 'nyilaszaro').reduce((q, f) => q + (f.A ?? 0), 0);
     const V = futott.reduce((q, t) => q + t.A * (szint.get(t.szint)?.h ?? 3) * 1.1, 0);
     if (V > 0) {
       const av = A / V;
       if (av < 0.15 || av > 2.0) hiba('ENE_AV_RATIO', 'HARD_FAIL', 'project', null, `A/V = ${k2(av)} (A ${Math.round(A)} m², V ≈ ${Math.round(V)} m³) – fizikailag valószínűtlen.`, { A, V, av });
       else if (av < 0.25 || av > 1.5) hiba('ENE_AV_RATIO', 'WARNING', 'project', null, `A/V = ${k2(av)} (A ${Math.round(A)} m², V ≈ ${Math.round(V)} m³) – szokatlan.`, { A, V, av });
     }
-    // homlokzat: a felületlista függőleges külső falai + ablakok vs. a modell burokfalai × szintmagasság
+    // homlokzat: a felületlista függőleges külső falai (bruttó: a falhoz kötött nyílászárót a számítás vonja le – modell.ts
+    // Felulet.A) vs. a modell burokfalai × szintmagasság
     const ref = (epulet.falak ?? []).filter((f) => f.burok && szint.has(f.szint) && f.szint !== 'P').reduce((q, f) => q + hossz(f) * szint.get(f.szint).h, 0);
     if (ref > 0 && homl > 0) {
-      const r = (homl + nyA) / ref;
-      if (r > 1.15) hiba('ENE_FACADE_VS_WALLS', 'WARNING', 'project', null, `A homlokzati felület (ablakkal ${Math.round(homl + nyA)} m²) ${Math.round(r * 100)} %-a a burokfalak hossz × szintmagasság értékének (${Math.round(ref)} m²) – túlbecslés, vagy a szintmagasság alacsony (csarnok?).`, { homl, nyA, ref, r });
+      const r = homl / ref;
+      if (r > 1.15) hiba('ENE_FACADE_VS_WALLS', 'WARNING', 'project', null, `A homlokzati felület (bruttó ${Math.round(homl)} m²) ${Math.round(r * 100)} %-a a burokfalak hossz × szintmagasság értékének (${Math.round(ref)} m²) – túlbecslés, vagy a szintmagasság alacsony (csarnok?).`, { homl, nyA, ref, r });
       // (tetőtérnél a térdfal és az oromfal jóval a teljes szintmagasság alatt: ott az alsó határ lazább)
-      else if (r < (szint.has('T') ? 0.45 : 0.6)) hiba('ENE_FACADE_VS_WALLS', 'WARNING', 'project', null, `A homlokzati felület (ablakkal ${Math.round(homl + nyA)} m²) csak ${Math.round(r * 100)} %-a a burokfalak hossz × szintmagasság értékének (${Math.round(ref)} m²).`, { homl, nyA, ref, r });
+      else if (r < (szint.has('T') ? 0.45 : 0.6)) hiba('ENE_FACADE_VS_WALLS', 'WARNING', 'project', null, `A homlokzati felület (bruttó ${Math.round(homl)} m²) csak ${Math.round(r * 100)} %-a a burokfalak hossz × szintmagasság értékének (${Math.round(ref)} m²).`, { homl, nyA, ref, r });
     }
-    if (homl + nyA > 0) {
-      const g = nyA / (homl + nyA);
-      if (g === 0 || g > 0.55) hiba('ENE_GLAZING_RATIO', 'WARNING', 'project', null, `Üvegezési arány ${Math.round(g * 100)} % (nyílás ${Math.round(nyA)} m², homlokzat ${Math.round(homl + nyA)} m²).`, { g });
+    if (homl > 0) {
+      const g = nyA / homl;
+      if (g === 0 || g > 0.55) hiba('ENE_GLAZING_RATIO', 'WARNING', 'project', null, `Üvegezési arány ${Math.round(g * 100)} % (nyílás ${Math.round(nyA)} m², bruttó homlokzat ${Math.round(homl)} m²).`, { g });
     }
   }
 
