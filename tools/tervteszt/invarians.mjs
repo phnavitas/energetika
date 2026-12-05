@@ -136,7 +136,8 @@ export function checkInvariants({ projekt, epulet, ellenor }) {
     const m = ellenor.metszet.szintek, padlo = m?.padlo ?? [];
     if (m?.gerinc != null) {
       const maxP = Math.max(0, ...padlo);
-      if (m.gerinc > 25 || m.gerinc <= maxP) hiba('LVL_SECTION_RIDGE', 'HARD_FAIL', 'project', String(m.gerinc), `A metszet gerincmagassága ${m.gerinc} m (a legfelső padló ${maxP} m) – nem lehet gerinc (abszolút magasság, felirat?).`, { gerinc: m.gerinc, maxP });
+      // (0 / negatív: nincs gerincjel – lapostető; csak a látható, de lehetetlen érték hiba)
+      if (m.gerinc > 25 || (m.gerinc > 0 && m.gerinc <= maxP)) hiba('LVL_SECTION_RIDGE', 'HARD_FAIL', 'project', String(m.gerinc), `A metszet gerincmagassága ${m.gerinc} m (a legfelső padló ${maxP} m) – nem lehet gerinc (abszolút magasság, felirat?).`, { gerinc: m.gerinc, maxP });
     }
     for (const p of padlo) if (p > 30 || p < -15) hiba('LVL_SECTION_RIDGE', 'HARD_FAIL', 'project', String(p), `A metszeten ${p} m-es padlószint – abszolút magasság?`, { p });
   }
