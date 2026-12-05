@@ -849,7 +849,22 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
   }, [atvett]); // eslint-disable-line react-hooks/exhaustive-deps
   try { (globalThis as any).__epulet = epuletModellApp; } catch { /* */ }
   try { (globalThis as any).__elemzesek = () => ({ lapok, elemzesek, kijelolesek, futott: (i: number) => { const a = elemzesek[i]; return typeof a === 'object' ? [...futottRiK(a, kijeloles(i, a))] : []; }, nevF: (i: number) => nevFeliratok(lapok[i]!.lap) }); } catch { /* */ }
-  try { (globalThis as any).__szobaMag = () => alaprajzLapok.map(({ i }) => { const a = elemzesek[i]; if (typeof a !== 'object') return null; const v = szobaMagassag(i, a); return v ? { lap: i, tengely: v.tengely, hatarok: v.hatarok, savok: v.savok, helyisegek: [...v.magassag.entries()].map(([ri, h]) => [a.magHelyisegek[ri]?.kod, a.magHelyisegek[ri]?.nev, h]) } : null; }); } catch { /* */ }
+  // a regressziós invariáns-ellenőrzőnek (tools/tervteszt/invarians.mjs): lapméret, pecsétek a raszteres területtel,
+  // szétvágott ékezetes szócsonkok, metszet-szintek, a modell zártsági hibái
+  try { (globalThis as any).__tervEllenor = () => {
+    let md: EpuletModell | null = null; try { md = epuletModellApp(); } catch { md = null; }
+    const csonk = (sz: TervLap['lap']['szovegek']) => sz.filter((t) => /^[^\x00-\x7F]{1,2}$/u.test(t.s.trim()) && /\p{L}/u.test(t.s)
+      && sz.some((u) => u !== t && /\p{L}/u.test(u.s) && Math.abs(u.y - t.y) < 0.3 * t.meret && Math.min(Math.abs(u.x + u.szel - t.x), Math.abs(t.x + t.szel - u.x)) < 0.35 * t.meret)).length;
+    return {
+      lapok: lapok.map((l, i) => { const a = elemzesek[i];
+        return { i, szerep: l.szerep, cim: l.cim, szel: l.lap.szel, mag: l.lap.mag, ekezetCsonk: csonk(l.lap.szovegek),
+          ...(typeof a === 'object' ? { mPerPt: a.r?.mPerPt ?? null, pecsetek: a.e.helyisegek.map((h) => ({ kod: h.kod ?? null, nev: h.nev, A: h.A, forras: h.forras })),
+            helyisegek: a.magHelyisegek.map((h, ri) => ({ kod: h.kod ?? null, nev: h.nev, A: h.A, hasznosA: h.hasznosA ?? null, Araszter: a.r?.helyisegek[ri]?.A ?? null, szivarog: a.r?.helyisegek[ri]?.szivarog ?? null })) } : {}) }; }),
+      metszet: me ? { szintek: me.szintek, tetoter: me.tetoter ?? null } : null,
+      zartsag: md ? (() => { try { return zartsagEllenoriz(md).map((h) => ({ fajta: h.fajta, szint: h.szint ?? null, meret: h.meret })); } catch { return []; } })() : [],
+    };
+  }; } catch { /* */ }
+  try { (globalThis as any).__szobaMag =() => alaprajzLapok.map(({ i }) => { const a = elemzesek[i]; if (typeof a !== 'object') return null; const v = szobaMagassag(i, a); return v ? { lap: i, tengely: v.tengely, hatarok: v.hatarok, savok: v.savok, helyisegek: [...v.magassag.entries()].map(([ri, h]) => [a.magHelyisegek[ri]?.kod, a.magHelyisegek[ri]?.nev, h]) } : null; }); } catch { /* */ }
   // a 3D-ben kijelölt elem (fal, nyílás, tér) – a 2D rajzon kiemelve (alakja a forráslapon)
   const [kivElem, setKivElem] = useState<string | null>(null);
   // a 3D zártsági hibái: a kiválasztott (a 3D-ben kattintott / a listában) és az elrejtett („nem hiba”) helyek; a 2D-n mutatott hely
