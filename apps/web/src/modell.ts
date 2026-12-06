@@ -143,7 +143,7 @@ export interface Felulet {
   /** Tervből: a tájolás becsült (a nyílás nem köthető egyértelműen falhoz) – ellenőrizendő. */
   tajolasTipp?: boolean;
   hajlasszog?: 0 | Hajlasszog;
-  /** Opak felület méretből: határoló hossz × magasság (a bruttó felület A ebből adódik). */
+  /** Opak felület méretből: határoló hossz × magasság, nettó (belső síkon mért) méretekkel (a nyílászárók kivágása nélküli A ebből adódik). */
   meret?: { hossz: number; magassag: number };
   /** A nyílászáró ebből a falból vonódik le. */
   szuloId?: string;

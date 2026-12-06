@@ -189,7 +189,7 @@ function Reszletek({ h, p, r, mh }: { h: Helyiseg; p: Projekt; r: H.HelyisegHszE
         <div class="gombsor" style="margin-bottom:6px">
           <div style="min-width:260px;flex:1"><Valaszto cimke="Fal rétegrendje" ertek={f.retegrendId} valt={(v) => mh((x) => { x.kulsoFalak[i]!.retegrendId = v; })} opciok={falak.map((x) => ({ ertek: x.id, nev: x.nev }))} /></div>
           <div style="width:130px"><Szam cimke="Hossz" ertek={f.hossz} egyseg="m" valt={(v) => mh((x) => { x.kulsoFalak[i]!.hossz = v; })} /></div>
-          <span class="halkabb">{sz(f.hossz * h.h, 1)} m² bruttó</span>
+          <span class="halkabb">{sz(f.hossz * h.h, 1)} m² falfelület (nyílásokkal)</span>
           <button class="gomb halk-gomb" onClick={() => mh((x) => { x.kulsoFalak.splice(i, 1); })}>Törlés</button>
         </div>
       ))}

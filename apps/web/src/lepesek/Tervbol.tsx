@@ -2283,7 +2283,7 @@ export function TervbolLepes({ p, modosit, ugrik }: { p: Projekt; modosit: Modos
           <h2>3–4. Külső falak és nyílászárók</h2>
           <p class="halk">A homlokzati falfelület a helyiségek külső falának nettó (belső síkon mért, a befutó belső falak vastagsága nélküli) hossza × a figyelembe vett magasság (belmagasság), homlokzatonként; „saroktól sarokig”: a hőburok belső síkja megszakítás nélkül. A nyílászárók a nyílásméret-feliratokból (szélesség / magasság, „pm” mellvédmagasság) a falnyíláshoz és a helyiséghez rendelve; a belső ajtók ({belsoAjtok} db) nem kerülnek át.</p>
           <table class="tabla" style="margin-bottom:16px">
-            <thead><tr><th>Homlokzat</th><th>Égtáj</th><th class="szam">Falhossz</th><th class="szam">Saroktól sarokig</th><th class="szam">Magasság</th><th class="szam">Falfelület (bruttó)</th><th class="szam">Nyílászáró</th></tr></thead>
+            <thead><tr><th>Homlokzat</th><th>Égtáj</th><th class="szam">Falhossz</th><th class="szam">Saroktól sarokig</th><th class="szam">Magasság</th><th class="szam">Falfelület (nyílásokkal)</th><th class="szam">Nyílászáró</th></tr></thead>
             <tbody>{iranyok.filter((x) => x.hossz > 0 || x.db > 0).map((x) => (
               <tr><td><span style={`color:${IRANY_SZIN[x.ir]}`}>■</span> {IRANY_NEV[x.ir]}</td><td>{x.t}</td><td class="szam">{sz(x.hossz)} m</td><td class="szam halkabb">{x.sarok !== null ? `${sz(x.sarok)} m` : '–'}</td><td class="szam">{sz(bm ?? 2.7)} m</td><td class="szam">{sz(x.hossz * (bm ?? 2.7))} m²</td><td class="szam">{x.db} db</td></tr>
             ))}</tbody>

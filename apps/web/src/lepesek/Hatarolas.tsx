@@ -112,15 +112,15 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
         <ul style="margin:6px 0 0 18px">{fHibak.slice(0, 12).map((x) => <li>{x}</li>)}{fHibak.length > 12 && <li>… és még {fHibak.length - 12}</li>}</ul></div>}
       <section class="szakasz">
         <h2>Falak, födémek, tetők</h2>
-        <p class="halk">Bruttó felületet adj meg közvetlenül, vagy határoló hossz × magasság alapján (alapérték az átlagos belmagasság; a hossz a helyiségeknél megadott külső falhosszakból is átvehető). A hozzá rendelt nyílászárókat a program levonja. A sorok a fogantyúval áthúzhatók. A csatlakozási hőhidakat a 6.1. táblázat χ tényezője veszi figyelembe.</p>
+        <p class="halk">A felületet nettó (belső síkon mért) méretekkel, a nyílászárók kivágása nélkül add meg – közvetlenül, vagy határoló hossz × magasság alapján (alapérték az átlagos belmagasság; a hossz a helyiségeknél megadott külső falhosszakból is átvehető). A hozzá rendelt nyílászárókat a program levonja. A sorok a fogantyúval áthúzhatók. A csatlakozási hőhidakat a 6.1. táblázat χ tényezője veszi figyelembe.</p>
         {p.hohidMod === 'psi' && <div class="figyelmeztetes" style="margin-top:8px">Részletes hőhíd-módszer van beállítva (Hőhidak lépés): a felületek χ értéke most nem számít, helyette a csomópontok Ψ·l tagjai.</div>}
         {p.hohidMod === 'vegyes' && p.feluletek.some((f) => f.chiPsi) && <div class="figyelmeztetes" style="margin-top:8px">Vegyes hőhíd-módszer (Hőhidak lépés): a „Ψ·l” jelölésű felületeken a χ nem számít, a többin igen.</div>}
-        <p class="levonas-jel"><strong>A méretnél a bruttó felületet add meg, a nyílászárókkal együtt.</strong> A falhoz rendelt nyílászárókat (a Nyílászárók táblázat „Falban” oszlopa) a program levonja: <span class="nowrap">bruttó − nyílászárók = nettó</span>, a számításba a nettó kerül.</p>
+        <p class="levonas-jel"><strong>A méretnél a nettó méretekkel számolt falfelületet add meg, a nyílászárók kivágása nélkül.</strong> A falhoz rendelt nyílászárókat (a Nyílászárók táblázat „Falban” oszlopa) a program levonja: <span class="nowrap">falfelület − nyílászárók = opak felület</span>, a számításba ez kerül.</p>
         <div class="tabla-gorgeto">
           <table class="tabla">
-            {/* (soronként egy vonalban: minden beviteli mező a saját oszlopában – a számított bruttó, a helyiségekből
+            {/* (soronként egy vonalban: minden beviteli mező a saját oszlopában – a számított falfelület, a helyiségekből
                 átvehető hossz és a talaj mélysége is külön oszlop / ugyanabban a sorban; Balázs, 2026-11-30) */}
-            <thead><tr><th aria-label="Sorrend"></th><th class="t-nevret">Megnevezés <span class="halkabb">·</span> Rétegrend</th><th>Határoló tér</th><th title="Függőleges szerkezetnél az égtáj, amerre a felület néz; vízszintes / talajjal érintkező szerkezetnél üres">Tájolás</th><th title="A bruttó felület (a nyílászárókkal együtt): közvetlenül, vagy hossz × magasság">Méret (bruttó, nyílásokkal)</th>{opak.some((f) => f.meret) && <th class="szam" title="A helyiségeknél megadott külső falhosszak összege ennél a rétegrendnél – kattintásra átveszi">Helyiségekből</th>}<th class="szam">Bruttó, m²</th><th class="szam" title="A felülethez rendelt nyílászárók (a Nyílászárók táblázat „Falban” oszlopa) – a program levonja a bruttóból">− Nyílászárók, m²</th><th class="szam" title="A számításba kerülő felület: bruttó − nyílászárók">= Nettó, m²</th><th>Hőhidasság</th></tr></thead>
+            <thead><tr><th aria-label="Sorrend"></th><th class="t-nevret">Megnevezés <span class="halkabb">·</span> Rétegrend</th><th>Határoló tér</th><th title="Függőleges szerkezetnél az égtáj, amerre a felület néz; vízszintes / talajjal érintkező szerkezetnél üres">Tájolás</th><th title="Nettó (belső síkon mért) méretekkel, a nyílászárók kivágása nélkül: közvetlenül, vagy hossz × magasság">Méret (nettó méretekkel, nyílásokkal)</th>{opak.some((f) => f.meret) && <th class="szam" title="A helyiségeknél megadott külső falhosszak összege ennél a rétegrendnél – kattintásra átveszi">Helyiségekből</th>}<th class="szam" title="A falfelület a nyílászárókkal együtt">Falfelület, m²</th><th class="szam" title="A felülethez rendelt nyílászárók (a Nyílászárók táblázat „Falban” oszlopa) – a program levonja a falfelületből">− Nyílászárók, m²</th><th class="szam" title="A számításba kerülő felület: falfelület − nyílászárók">= Opak felület, m²</th><th>Hőhidasság</th></tr></thead>
             <tbody>
               {opak.map((f) => {
                 const r = p.retegrendek.find((x) => x.id === f.retegrendId);
@@ -170,7 +170,7 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                           <Szam cimke="Határoló hossz" ertek={f.meret.hossz} egyseg="m" valt={(v) => fv(f.id, (x) => { x.meret!.hossz = v; x.A = Math.round(v * x.meret!.magassag * 100) / 100; })} />
                           <span class="halkabb">×</span>
                           <Szam cimke="Magasság (belmagasság)" ertek={f.meret.magassag} egyseg="m" valt={(v) => fv(f.id, (x) => { x.meret!.magassag = v; x.A = Math.round(x.meret!.hossz * v * 100) / 100; })} />
-                        </> : <Szam cimke="Bruttó felület" ertek={f.A} egyseg="m²" valt={(v) => fv(f.id, (x) => { x.A = v; })} />}
+                        </> : <Szam cimke="Falfelület (nettó méretekkel, nyílásokkal)" ertek={f.A} egyseg="m²" valt={(v) => fv(f.id, (x) => { x.A = v; })} />}
                       </div>
                     </td>
                     {opak.some((q) => q.meret) && <td class="szam">{f.meret && hH > 0 && Math.abs(hH - f.meret.hossz) > 0.01
@@ -178,7 +178,7 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
                       : f.meret && hH > 0 ? <span class="halkabb" title="A hossz megegyezik a helyiségekből adódóval">✓</span> : ''}</td>}
                     <td class="szam">{sz(f.A, 2)}</td>
                     <td class="szam">{nyDb ? <span title={`${nyDb} db nyílászáró ebben a felületben – levonva`}>− {sz(nyA, 2)} <span class="halkabb">({nyDb} db)</span></span> : <span class="halkabb">–</span>}</td>
-                    <td class={`szam${nyA > (f.A ?? 0) + 0.005 ? ' hiba-cella' : ''}`} title={nyA > (f.A ?? 0) + 0.005 ? `A felülethez rendelt nyílászárók (${sz(nyA, 2)} m²) nagyobbak a bruttó felületnél – a bruttó felület a nyílászárókkal együtt értendő` : undefined}><strong>{sz(netto, 2)}</strong></td>
+                    <td class={`szam${nyA > (f.A ?? 0) + 0.005 ? ' hiba-cella' : ''}`} title={nyA > (f.A ?? 0) + 0.005 ? `A felülethez rendelt nyílászárók (${sz(nyA, 2)} m²) nagyobbak a falfelületnél – a falfelület a nyílászárók kivágása nélkül értendő` : undefined}><strong>{sz(netto, 2)}</strong></td>
                     <td class="t-valaszto t-chi">
                       <div class="sorban">
                         <select aria-label="Hőhidasság" title={chiNem ? 'χ nem számít – Ψ·l a Hőhidak lépésből' : undefined} onChange={(e) => { const i = Number((e.target as HTMLSelectElement).value); fv(f.id, (x) => { x.chiKod = i; x.chi = CHI_VALASZTEK[i]!.ertek; }); }}>
@@ -458,7 +458,7 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
   );
 }
 
-/** Összesítés szerkezetenként (rétegrend × határ × tájolás): bruttó felület, levont nyílászárók, nettó; azonos felületek összevonása. */
+/** Összesítés szerkezetenként (rétegrend × határ × tájolás): falfelület, levont nyílászárók, opak felület; azonos felületek összevonása. */
 function Osszesites({ p, modosit }: { p: Projekt; modosit: Modosit }) {
   const opak = p.feluletek.filter((f) => f.fajta === 'opak');
   if (!opak.length) return null;
@@ -485,9 +485,9 @@ function Osszesites({ p, modosit }: { p: Projekt; modosit: Modosit }) {
       <div class="gombsor" style="gap:12px;align-items:center;margin-bottom:8px">
         <Valaszto cimke="Összesítés és összevonás" ertek={mod} valt={(v) => setMod(v)} opciok={[{ ertek: 'tajolas', nev: 'Tájolás szerint' }, { ertek: 'osszesen', nev: 'Összesen (tájolástól függetlenül)' }]} />
       </div>
-      <p class="halk">Az azonos rétegrendű, határú{mod === 'tajolas' ? ' és tájolású' : ''} felületek összesítve; a nettó felület a falhoz rendelt nyílászárók levonásával adódik.</p>
+      <p class="halk">Az azonos rétegrendű, határú{mod === 'tajolas' ? ' és tájolású' : ''} felületek összesítve; az opak felület a falhoz rendelt nyílászárók levonásával adódik.</p>
       <div class="tabla-gorgeto"><table class="tabla">
-        <thead><tr><th>Rétegrend</th><th>Határoló tér</th><th>Tájolás</th><th class="szam">Felületek</th><th class="szam">Bruttó</th><th class="szam">Nyílászárók</th><th class="szam">Nettó</th></tr></thead>
+        <thead><tr><th>Rétegrend</th><th>Határoló tér</th><th>Tájolás</th><th class="szam">Felületek</th><th class="szam">Falfelület</th><th class="szam">Nyílászárók</th><th class="szam">Opak felület</th></tr></thead>
         <tbody>{sorok.map((x) => (
           <tr><td>{x.rr}</td><td>{HATAR_NEV[x.hatar]}</td><td>{tajSzoveg(x)}</td><td class="szam">{x.db} db</td><td class="szam">{sz(x.brutto, 2)} m²</td><td class="szam">{x.levon > 0 ? `− ${sz(x.levon, 2)} m²` : '–'}</td><td class="szam">{sz(x.netto, 2)} m²</td></tr>
         ))}</tbody>
