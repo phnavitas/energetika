@@ -218,7 +218,7 @@ function Reszletek({ h, p, r, mh }: { h: Helyiseg; p: Projekt; r: H.HelyisegHszE
           <div><dt>Számított légáram</dt><dd>{sz(r.Vszamitott, 1)}<span> m³/h</span></dd></div>
         </dl>
       )}
-      <p class="halkabb" style="margin-top:6px">{SZEREP_NEV.fal}: U a rétegrendből, a határolásban megadott hőhídtényezővel (χ) növelve. Talaj: az egész padló egyenértékű U-ja (MSZ EN ISO 13370), fg1 = 1,45, fg2 = (θint − θm,e)/(θint − θe).</p>
+      <p class="halkabb" style="margin-top:6px">{SZEREP_NEV.fal}: U a rétegrendből, a határolásban megadott hőhídtényezővel (χ) növelve. Talaj: az egész padló egyenértékű U-ja (MSZ EN ISO 13370), f<sub>g1</sub> = 1,45, f<sub>g2</sub> = (θ<sub>int</sub> − θ<sub>m,e</sub>) / (θ<sub>int</sub> − θ<sub>e</sub>).</p>
     </div>
   );
 }
@@ -242,7 +242,7 @@ function CsoportHomerseklet({ p, modosit }: { p: Projekt; modosit: Modosit }) {
     <div style="margin-top:14px">
       <h3 style="margin-bottom:6px">Belső hőmérséklet helyiségcsoportonként</h3>
       <table class="tabla" style="max-width:640px">
-        <thead><tr><th>Helyiségcsoport</th><th class="szam">Helyiség</th><th class="szam">θint</th><th>Egyedi érték</th></tr></thead>
+        <thead><tr><th>Helyiségcsoport</th><th class="szam">Helyiség</th><th class="szam" title="Belső méretezési (tervezési) hőmérséklet, MSZ EN 12831-1">Belső hőmérséklet θ<sub>int</sub></th><th title="Hány helyiségnél van a csoportétól eltérő, a helyiségsorban kézzel megadott belső hőmérséklet">Helyiségenként átírva</th></tr></thead>
         <tbody>{HSZ_CSOPORTOK.map((c) => { const db = futott.filter((h) => hszCsoport(h.nev) === c.kod).length; const e = egyedi(c.kod); return (
           <tr style={db ? '' : 'opacity:.55'}>
             <td>{c.nev}{ertek(c.kod, c.theta, vazlat) !== c.theta && <small class="halkabb"> (alap {c.theta} °C)</small>}</td>
