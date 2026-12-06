@@ -6,7 +6,7 @@ import { nyilaszaroKonyvtarba } from '../tarolo';
 import { Mezo, Szam, Szoveg, Valaszto, sz, kov, OsszesTorles } from '../ui';
 import {
   ujId, fuggonyfalTipus, uvegteglaTipus, nyilaszaroAdatok, nyilaszaroGeometria, psiTablabol, sablonbolNyilaszaro, kovetelmenyNev,
-  nyilasArnyekolo, benapozottE, type Felulet, type Projekt, type NyilaszaroTipus, type NyilaszaroKomponens, type NyilaszaroCsoport, nyilaszaroHibak } from '../modell';
+  nyilasArnyekolo, benapozottE, type Felulet, type Projekt, type NyilaszaroTipus, type NyilaszaroKomponens, type NyilaszaroCsoport, nyilaszaroHibak, ajtoReszek } from '../modell';
 
 type Modosit = (fn: (p: Projekt) => void) => void;
 
@@ -268,6 +268,19 @@ function AblakAbra({ n, max = 180, felirat = true }: { n: NyilaszaroTipus; max?:
       <svg viewBox={`-6 -6 ${W0 + 12} ${H0 + (felirat ? 22 : 12)}`} width={W0 + 12} role="img" aria-label={kapu ? 'Kapu' : 'Ajtó vagy ablak'} class="ablak-abra">
         <rect x={0} y={0} width={W0} height={H0} class="ablak-keret" />
         {kapu ? Array.from({ length: 4 }, (_, i) => <line x1={4} x2={W0 - 4} y1={(H0 * (i + 1)) / 5} y2={(H0 * (i + 1)) / 5} class="ablak-lec" />)
+          : n.kovetelmenyKod === 'ajto' && n.vilagito ? (() => {
+            // ajtólap balra lent, oldalvilágító(k) mellette, felülvilágító a teljes szélességben
+            const v = n.vilagito, os = v.oldal * v.oldalSzel * sk0, fm = (v.felul ? v.felulMag : 0) * sk0, ksz = 0.05 * sk0;
+            const lx = v.oldal === 2 ? os / 2 : 0, lw = W0 - os, lh = H0 - fm;
+            const uveg = (x: number, y: number, w: number, h: number) => w > 2 * ksz && h > 2 * ksz && <rect x={x + ksz} y={y + ksz} width={w - 2 * ksz} height={h - 2 * ksz} class="ablak-uveg" />;
+            return <>
+              {v.felul && uveg(0, 0, W0, fm)}
+              {v.oldal >= 1 && uveg(v.oldal === 2 ? 0 : lw, fm, v.oldal === 2 ? os / 2 : os, lh)}
+              {v.oldal === 2 && uveg(lx + lw, fm, os / 2, lh)}
+              <rect x={lx} y={fm} width={lw} height={lh} class="ablak-keret" />
+              <circle cx={lx + lw * 0.82} cy={fm + lh * 0.52} r={Math.max(2, lw * 0.03)} class="ablak-lec" />
+            </>;
+          })()
           : n.kovetelmenyKod === 'ajto' ? <circle cx={W0 * 0.82} cy={H0 * 0.52} r={Math.max(2, W0 * 0.03)} class="ablak-lec" /> : <rect x={W0 * 0.1} y={H0 * 0.1} width={W0 * 0.8} height={H0 * 0.8} class="ablak-uveg" />}
         {felirat && <text x={W0 / 2} y={H0 + 14} text-anchor="middle" class="ablak-felirat">{sz(n.szelesseg * 100, 0)} × {sz(n.magassag * 100, 0)} cm</text>}
       </svg>
@@ -369,15 +382,34 @@ function KozosBeallitasok({ n, m, sablonCsere }: { n: NyilaszaroTipus; m: M; sab
           <div class="racs">
             {(n.kovetelmenyKod === 'ajto' || n.kovetelmenyKod === 'kapu') && (
               <Mezo cim={n.kovetelmenyKod === 'kapu' ? 'Kaputípus' : 'Ajtótípus'} szeles sugo="Beépített szerkezetre vonatkozó U (termékadat felülírja)">
-                <select onChange={(e) => { const t = AJTO_KAPU_SABLONOK.find((x) => x.kod === (e.target as HTMLSelectElement).value); if (t) m((x) => { x.uwKezi = t.U; x.sablonKod = t.kod; x.kovetelmenyKod = t.fajta; x.gn = 0; }); }}>
+                <select onChange={(e) => { const t = AJTO_KAPU_SABLONOK.find((x) => x.kod === (e.target as HTMLSelectElement).value); if (t) m((x) => { x.uwKezi = t.U; x.sablonKod = t.kod; x.kovetelmenyKod = t.fajta; if (!(t.fajta === 'ajto' && x.vilagito)) { x.gn = 0; delete x.vilagito; } }); }}>
                   <option value="" selected={!AJTO_KAPU_SABLONOK.some((t) => t.kod === n.sablonKod)}>Egyedi (termékadat)</option>
                   {AJTO_KAPU_SABLONOK.filter((t) => t.fajta === n.kovetelmenyKod).map((t) => <option value={t.kod} selected={n.sablonKod === t.kod}>{t.nev} – U {kov(t.U)}{t.becsles ? ' (becslés)' : ''}</option>)}
                 </select>
               </Mezo>
             )}
-            <Mezo cim="Uw"><Szam ertek={n.uwKezi} egyseg="W/m²K" valt={(v) => m((x) => { x.uwKezi = v; x.sablonKod = undefined; })} /></Mezo>
-            <Mezo cim="Keretarány" sugo="Alapérték 30%, 1990 előtti 25%, 0,5 m² alatt 50% (6.3.1)"><Szam ertek={n.keretarany ?? 0.3} valt={(v) => m((x) => { x.keretarany = v; })} /></Mezo>
-            <Mezo cim="g (merőleges)"><Szam ertek={n.gn} valt={(v) => m((x) => { x.gn = v; })} /></Mezo>
+            {n.kovetelmenyKod === 'ajto' && (
+              <Mezo cim="Kialakítás" szeles>
+                <Valaszto ertek={n.vilagito ? 'vilagito' : 'tomor'} valt={(v) => m((x) => {
+                  if (v === 'tomor') { delete x.vilagito; x.gn = 0; return; }
+                  // alapérték: egy 40 cm-es oldalvilágító és 50 cm-es felülvilágító; a tok legalább ekkora lesz, hogy az
+                  // ajtólap 100 × 210 cm maradjon
+                  x.vilagito = { oldal: 1, oldalSzel: 0.4, felul: true, felulMag: 0.5, Uw: 1.1 };
+                  x.szelesseg = Math.max(x.szelesseg, 1.0 + 0.4); x.magassag = Math.max(x.magassag, 2.1 + 0.5);
+                  x.gn = 0.5;
+                })} opciok={[{ ertek: 'tomor', nev: 'Tömör ajtó' }, { ertek: 'vilagito', nev: 'Oldal- és/vagy felülvilágítóval' }]} />
+              </Mezo>
+            )}
+            <Mezo cim={n.vilagito && n.kovetelmenyKod === 'ajto' ? 'Ajtólap U' : 'Uw'}><Szam ertek={n.uwKezi} egyseg="W/m²K" valt={(v) => m((x) => { x.uwKezi = v; x.sablonKod = undefined; })} /></Mezo>
+            {n.vilagito && n.kovetelmenyKod === 'ajto' && <>
+              <Mezo cim="Oldalvilágító"><Valaszto ertek={String(n.vilagito.oldal)} valt={(v) => m((x) => { x.vilagito!.oldal = Number(v) as 0 | 1 | 2; })} opciok={[{ ertek: '0', nev: 'Nincs' }, { ertek: '1', nev: 'Egy oldalon' }, { ertek: '2', nev: 'Mindkét oldalon' }]} /></Mezo>
+              {n.vilagito.oldal > 0 && <Mezo cim="Oldalvilágító szélessége" sugo="Egy világítóé, tokkal"><Szam ertek={n.vilagito.oldalSzel} egyseg="m" valt={(v) => m((x) => { x.vilagito!.oldalSzel = v; })} /></Mezo>}
+              <Mezo cim="Felülvilágító"><Valaszto ertek={n.vilagito.felul ? 'igen' : 'nem'} valt={(v) => m((x) => { x.vilagito!.felul = v === 'igen'; })} opciok={[{ ertek: 'nem', nev: 'Nincs' }, { ertek: 'igen', nev: 'Van (teljes szélességben)' }]} /></Mezo>
+              {n.vilagito.felul && <Mezo cim="Felülvilágító magassága"><Szam ertek={n.vilagito.felulMag} egyseg="m" valt={(v) => m((x) => { x.vilagito!.felulMag = v; })} /></Mezo>}
+              <Mezo cim="Világítók Uw" sugo="Az üvegezett mezők teljesítménynyilatkozat szerinti értéke"><Szam ertek={n.vilagito.Uw} egyseg="W/m²K" valt={(v) => m((x) => { x.vilagito!.Uw = v; })} /></Mezo>
+            </>}
+            {!(n.vilagito && n.kovetelmenyKod === 'ajto') && <Mezo cim="Keretarány" sugo="Alapérték 30%, 1990 előtti 25%, 0,5 m² alatt 50% (6.3.1)"><Szam ertek={n.keretarany ?? 0.3} valt={(v) => m((x) => { x.keretarany = v; })} /></Mezo>}
+            {(n.kovetelmenyKod !== 'ajto' || n.vilagito) && <Mezo cim={n.vilagito ? 'Világítók g (merőleges)' : 'g (merőleges)'}><Szam ertek={n.gn} valt={(v) => m((x) => { x.gn = v; })} /></Mezo>}
           </div>
           <div class="gep-racs" style="margin-top:12px">
             <fieldset class="gep-csoport"><legend>Társított árnyékoló</legend><div class="gep-mezok">
@@ -484,6 +516,7 @@ function Szerkeszto({ p, n, m, torol, sablonCsere, csoportok, csoportNyit }: { p
             {n.arnyekolo && <><dt>Fűtési U árnyékolóval (4.18)</dt><dd>{sz(d.UFutes, 3)} W/m²K</dd></>}
             {sablon && <><dt>Kiinduló sablon</dt><dd>{sablon.nev}</dd></>}
             {ajtoSablon && <><dt>Típus</dt><dd>{ajtoSablon.nev}{ajtoSablon.becsles ? ' (becslés)' : ''}</dd></>}
+            {n.vilagito && n.kovetelmenyKod === 'ajto' && (() => { const r = ajtoReszek(n); return <><dt>Ajtólap / világítók</dt><dd>{sz(r.lapSzel * 100, 0)} × {sz(r.lapMag * 100, 0)} cm · {sz(r.Alap, 2)} / {sz(r.Avil, 2)} m²</dd></>; })()}
           </dl>
           <div style="display:flex;flex-direction:column;gap:4px">
             {k && <span class={`jel ${megfelel ? 'jo' : 'rossz'}`}>{megfelel ? 'Megfelel' : 'Nem felel meg'}: U ≤ {kov(k.Umax)} W/m²K</span>}

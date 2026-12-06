@@ -241,7 +241,8 @@ export async function jegyzokonyvPdf(p: Projekt, e: EpuletEredmeny, atal: Atalak
     try { geo = n.komponens ? nyilaszaroGeometria(n) : null; } catch { /* */ }
     const k2 = n.komponens;
     return [
-      { text: [n.nev, k2?.kapcsoltResMm ? { text: ` (kapcsolt, ${k2.kapcsoltResMm} mm)`, color: SZIN.halk } : !k2 ? { text: ' (gyártói Uw)', color: SZIN.halk } : '', d.javitott ? { text: ' (Uw kézzel felülírva)', color: SZIN.halk } : ''] },
+      { text: [n.nev, k2?.kapcsoltResMm ? { text: ` (kapcsolt, ${k2.kapcsoltResMm} mm)`, color: SZIN.halk } : !k2 ? { text: ' (gyártói Uw)', color: SZIN.halk } : '', d.javitott ? { text: ' (Uw kézzel felülírva)', color: SZIN.halk } : '',
+        n.vilagito && n.kovetelmenyKod === 'ajto' ? { text: ` – ${[n.vilagito.oldal ? `${n.vilagito.oldal === 2 ? 'két' : 'egy'} oldalvilágító (${f(n.vilagito.oldalSzel * 100, 0)} cm)` : '', n.vilagito.felul ? `felülvilágító (${f(n.vilagito.felulMag * 100, 0)} cm)` : ''].filter(Boolean).join(' + ')}; ajtólap U ${f(n.uwKezi ?? 1.4, 2)}, világítók Uw ${f(n.vilagito.Uw, 2)}, területarányosan`, color: SZIN.halk } : ''] },
       `${f(n.szelesseg * 100, 0)} × ${f(n.magassag * 100, 0)}`,
       geo ? `${f(geo.Aü, 2)} / ${f(geo.Ak, 2)}` : `${f(d.Au, 2)} / ${f(d.A - d.Au, 2)}`,
       geo ? f(geo.lkü + (geo.lmü ?? 0), 2) : '–',

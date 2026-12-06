@@ -85,6 +85,28 @@ export interface NyilaszaroTipus {
   arnyekolo?: { kod: string; dR: number; garnyH: number };
   /** Nyílászáró-csoport: a csoport közös (keret-, üveg-, árnyékoló-) jellemzői egyszerre állíthatók. */
   csoportId?: string;
+  /** Bejárati ajtó oldal- és/vagy felülvilágítóval (Balázs, 2026-12-06: „bejárati ajtónál lehessen tömör, vagy oldal és
+   *  felülvilágítóval”). A szélesség × magasság a teljes szerkezet tokkülmérete; az ajtólap a világítók nélküli rész, U-ja
+   *  az ajtótípusé (uwKezi). Az üvegezett mezők U-ja Uw, g-je a típus gn-je; a teljes U területarányos (2. függ. 4.16
+   *  elve szerint, a mezők határán a tok közös). */
+  vilagito?: AjtoVilagito;
+}
+
+export interface AjtoVilagito {
+  /** Oldalvilágítók száma (0, 1 vagy 2) és egyenkénti szélessége, m. */
+  oldal: 0 | 1 | 2; oldalSzel: number;
+  /** Felülvilágító (a teljes szélességben) és magassága, m. */
+  felul: boolean; felulMag: number;
+  /** Az üvegezett mezők hőátbocsátási tényezője (teljesítménynyilatkozat), W/m²K. */
+  Uw: number;
+}
+
+/** A világítós bejárati ajtó részei: ajtólap és üvegezett mezők mérete, területe. */
+export function ajtoReszek(n: NyilaszaroTipus) {
+  const v = n.vilagito!;
+  const lapSzel = n.szelesseg - v.oldal * v.oldalSzel, lapMag = n.magassag - (v.felul ? v.felulMag : 0);
+  const A = n.szelesseg * n.magassag, Alap = Math.max(0, lapSzel) * Math.max(0, lapMag);
+  return { lapSzel, lapMag, A, Alap, Avil: A - Alap };
 }
 
 export interface NyilaszaroCsoport { id: string; nev: string }
@@ -450,6 +472,12 @@ export function nyilaszaroAdatok(n: NyilaszaroTipus) {
   } else {
     U = n.uwKezi ?? 1.4;
     Au = A * (1 - (n.keretarany ?? (A < 0.5 ? epuletfizika.KERETARANY.kismeretu_05m2_alatt : epuletfizika.KERETARANY.altalanos)));
+  }
+  if (n.kovetelmenyKod === 'ajto' && n.vilagito && !n.komponens) {
+    // ajtólap (az ajtótípus U-ja) + üvegezett világítók (Uw); a világítók keretaránya az általános 30 %
+    const r = ajtoReszek(n);
+    U = (r.Alap * (n.uwKezi ?? 1.4) + r.Avil * n.vilagito.Uw) / r.A;
+    Au = r.Avil * (1 - epuletfizika.KERETARANY.altalanos);
   }
   if (n.kovetelmenyKod === 'ajto' || n.kovetelmenyKod === 'kapu') Au = n.gn > 0 ? Au : 0;
   const javitott = n.uwJavitott !== undefined;
@@ -1086,6 +1114,10 @@ export function nyilaszaroHibak(p: Projekt): { id: string; nev: string; hiba: st
   const ki: { id: string; nev: string; hiba: string }[] = [];
   for (const n of p.nyilaszarok) {
     if (!(n.szelesseg > 0) || !(n.magassag > 0)) { ki.push({ id: n.id, nev: n.nev, hiba: 'Hiányzó szélesség vagy magasság.' }); continue; }
+    if (n.vilagito && n.kovetelmenyKod === 'ajto') {
+      const r = ajtoReszek(n);
+      if (r.lapSzel < 0.6 || r.lapMag < 1.8) { ki.push({ id: n.id, nev: n.nev, hiba: `A világítók után ${Math.round(r.lapSzel * 100)} × ${Math.round(r.lapMag * 100)} cm marad az ajtólapnak – növeld a tokméretet vagy csökkentsd a világítókat.` }); continue; }
+    }
     try { const d = nyilaszaroAdatok(n); if (!Number.isFinite(d.U) || d.U <= 0) ki.push({ id: n.id, nev: n.nev, hiba: 'Az U érték nem számítható – ellenőrizd az üvegezés és a keret adatait.' }); }
     catch (err) { ki.push({ id: n.id, nev: n.nev, hiba: (err as Error).message }); }
   }
