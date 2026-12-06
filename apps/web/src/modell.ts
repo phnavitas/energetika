@@ -758,16 +758,21 @@ export function uvegezesiAranyP(p: Projekt): number | null {
 }
 
 /** Az összevonható (azonos) felületek kulcsa; null: nem vonható össze. */
-export function feluletKulcs(f: Felulet): string | null {
-  if (f.fajta === 'opak') return ['o', f.retegrendId, f.hatar, f.tajolas ?? '-', f.hajlasszog ?? '-', f.chiKod ?? f.chi ?? '-', f.chiPsi ? 1 : 0].join('|');
+/** Az összevonás módja: azonos tájolásúak (alap), vagy az opak felületek tájolástól függetlenül (Balázs, 2026-12-06:
+ *  „összevonni az ugyanolyan felületeket összesen, és tájolás szerint is, kapcsolóval”). A nyílászárók mindig
+ *  tájolásonként maradnak (a napnyereség tájolásfüggő); a padlónak nincs tájolása. */
+export type OsszevonasMod = 'tajolas' | 'osszesen';
+
+export function feluletKulcs(f: Felulet, mod: OsszevonasMod = 'tajolas'): string | null {
+  if (f.fajta === 'opak') return ['o', f.retegrendId, f.hatar, mod === 'osszesen' ? '*' : f.tajolas ?? '-', f.hajlasszog ?? '-', f.chiKod ?? f.chi ?? '-', f.chiPsi ? 1 : 0].join('|');
   if (f.fajta === 'padlo') return f.padlo ? ['p', f.retegrendId, f.hatar, f.padlo.dfCm, f.padlo.z, f.padlo.psiPF, JSON.stringify(f.padlo.perem ?? null)].join('|') : null;
   return ['n', f.nyilaszaroId, f.hatar, f.tajolas ?? '-', f.hajlasszog ?? '-', f.szuloId ?? '-', f.helyisegId ?? '-', f.arnyekolas ?? '-', JSON.stringify(f.arnyekvetok ?? null), JSON.stringify(f.benapozas ?? null)].join('|');
 }
 
 /** Az azonos (azonos szerkezetű, határú, tájolású) felületek csoportjai. */
-export function azonosFeluletek(p: Projekt): Felulet[][] {
+export function azonosFeluletek(p: Projekt, mod: OsszevonasMod = 'tajolas'): Felulet[][] {
   const m = new Map<string, Felulet[]>();
-  for (const f of p.feluletek) { const k = feluletKulcs(f); if (k) m.set(k, [...(m.get(k) ?? []), f]); }
+  for (const f of p.feluletek) { const k = feluletKulcs(f, mod); if (k) m.set(k, [...(m.get(k) ?? []), f]); }
   return [...m.values()].filter((x) => x.length > 1);
 }
 
@@ -776,13 +781,19 @@ export function azonosFeluletek(p: Projekt): Felulet[][] {
  * padlónál a terület és a kerület; nyílászárónál a darabszám. A levont nyílászárók és a padló falhivatkozásai az
  * összevont felületre mutatnak. Visszaadja az összevont felületek számát.
  */
-export function feluletekOsszevon(p: Projekt, csak?: (f: Felulet) => boolean): number {
+export function feluletekOsszevon(p: Projekt, csak?: (f: Felulet) => boolean, mod: OsszevonasMod = 'tajolas'): number {
   let db = 0;
   // előbb az opak felületek (a nyílászárók szülő-hivatkozása miatt), aztán a többi
   for (const fajta of ['opak', 'padlo', 'nyilaszaro'] as const) {
-    for (const cs of azonosFeluletek(p).filter((c) => c[0]!.fajta === fajta)) {
+    for (const cs of azonosFeluletek(p, fajta === 'opak' ? mod : 'tajolas').filter((c) => c[0]!.fajta === fajta)) {
       const tagok = csak ? cs.filter(csak) : cs; if (tagok.length < 2) continue;
       const [fo, ...tobbi] = tagok as [Felulet, ...Felulet[]];
+      // különböző tájolású felületek összesen: a tájolás és a névből az égtáj kimarad (a referenciaépület üvegezési
+      // arányát ekkor a teljes homlokzatra számolja – epulet.ts)
+      if (fajta === 'opak' && tagok.some((x) => (x.tajolas ?? null) !== (fo.tajolas ?? null))) {
+        fo.tajolas = null; delete fo.tajolasTipp;
+        fo.nev = fo.nev.replace(/\s*[–-]\s*(É|ÉK|K|DK|D|DNy|Ny|ÉNy)$/u, '');
+      }
       for (const x of tobbi) {
         if (fajta === 'opak') {
           if (fo.meret && x.meret && Math.abs(fo.meret.magassag - x.meret.magassag) < 1e-6) {

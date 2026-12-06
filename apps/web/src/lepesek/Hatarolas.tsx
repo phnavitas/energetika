@@ -6,7 +6,7 @@ import { nyilasSzintek, szintPadlok, uvegAlja, targyHatasok, szogMeretbol, OBJEK
 import { klima } from '@mag/index';
 import { Mezo, Szam, Szoveg, Valaszto, sz, kov, MindJelolo, OsszesTorles } from '../ui';
 import type { EpuletEredmeny } from '@mag/index';
-import { ujId, nemHatarolo, fuggonyfalTipus, feluletNettoA, geometria, atlagBelmagassag, padloKerulet, padloPsi, chiErvenyes, azonosFeluletek, nyilasArnyekolo, benapozottE, feluletekOsszevon, falhosszHelyisegekbol, nyilasNapnyereseg, nyilasArnyek, CHI_VALASZTEK, HATAR_NEV, SZEREP_NEV, type Projekt, type HatarKod, type Felulet, atalakit, feluletHibak } from '../modell';
+import { ujId, nemHatarolo, fuggonyfalTipus, feluletNettoA, geometria, atlagBelmagassag, padloKerulet, padloPsi, chiErvenyes, azonosFeluletek, nyilasArnyekolo, benapozottE, feluletekOsszevon, falhosszHelyisegekbol, nyilasNapnyereseg, nyilasArnyek, CHI_VALASZTEK, HATAR_NEV, SZEREP_NEV, type Projekt, type HatarKod, type Felulet, atalakit, feluletHibak, type OsszevonasMod } from '../modell';
 import { Fogantyu, huzasProps } from '../huzas';
 import { ARNYEKOLOK } from '../katalogus';
 import { ablakTipusE, arnyekoloAdat, ArnyekoloKioszto } from './Nyilaszarok';
@@ -462,34 +462,41 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
 function Osszesites({ p, modosit }: { p: Projekt; modosit: Modosit }) {
   const opak = p.feluletek.filter((f) => f.fajta === 'opak');
   if (!opak.length) return null;
-  const csop = new Map<string, { rr: string; hatar: HatarKod; taj: string; db: number; brutto: number; levon: number; netto: number }>();
+  // kapcsoló: az összesítés és az összevonás tájolásonként, vagy összesen (tájolástól függetlenül)
+  const [mod, setMod] = useState<OsszevonasMod>('tajolas');
+  const csop = new Map<string, { rr: string; hatar: HatarKod; taj: string; tajok: Set<string>; db: number; brutto: number; levon: number; netto: number }>();
   for (const f of opak) {
-    const k = `${f.retegrendId}|${f.hatar}|${f.tajolas ?? '-'}`;
+    const k = `${f.retegrendId}|${f.hatar}|${mod === 'osszesen' ? '*' : f.tajolas ?? '-'}`;
     const rr = p.retegrendek.find((r) => r.id === f.retegrendId)?.nev ?? '–';
-    const c = csop.get(k) ?? { rr, hatar: f.hatar, taj: f.tajolas ?? '–', db: 0, brutto: 0, levon: 0, netto: 0 };
+    const c = csop.get(k) ?? { rr, hatar: f.hatar, taj: f.tajolas ?? '–', tajok: new Set<string>(), db: 0, brutto: 0, levon: 0, netto: 0 };
+    if (f.tajolas) c.tajok.add(f.tajolas);
     const netto = feluletNettoA(p, f);
     c.db++; c.brutto += f.A ?? 0; c.netto += netto; c.levon += (f.A ?? 0) - netto;
     csop.set(k, c);
   }
   const sorok = [...csop.values()];
-  const azonos = azonosFeluletek(p);
+  const azonos = azonosFeluletek(p, mod);
+  const tajSzoveg = (x: { taj: string; tajok: Set<string> }) => (mod === 'tajolas' ? x.taj : x.tajok.size ? [...x.tajok].sort((a, b) => klima.TAJOLASOK.indexOf(a as never) - klima.TAJOLASOK.indexOf(b as never)).join(', ') : '–');
   const kotetlen = p.feluletek.filter((f) => f.fajta === 'nyilaszaro' && !f.szuloId);
   const ossz = sorok.reduce((a, x) => ({ brutto: a.brutto + x.brutto, levon: a.levon + x.levon, netto: a.netto + x.netto }), { brutto: 0, levon: 0, netto: 0 });
   return (
     <section class="szakasz">
       <h2>Összesítés szerkezetenként</h2>
-      <p class="halk">Az azonos rétegrendű, határú és tájolású felületek összesítve; a nettó felület a falhoz rendelt nyílászárók levonásával adódik.</p>
+      <div class="gombsor" style="gap:12px;align-items:center;margin-bottom:8px">
+        <Valaszto cimke="Összesítés és összevonás" ertek={mod} valt={(v) => setMod(v)} opciok={[{ ertek: 'tajolas', nev: 'Tájolás szerint' }, { ertek: 'osszesen', nev: 'Összesen (tájolástól függetlenül)' }]} />
+      </div>
+      <p class="halk">Az azonos rétegrendű, határú{mod === 'tajolas' ? ' és tájolású' : ''} felületek összesítve; a nettó felület a falhoz rendelt nyílászárók levonásával adódik.</p>
       <div class="tabla-gorgeto"><table class="tabla">
         <thead><tr><th>Rétegrend</th><th>Határoló tér</th><th>Tájolás</th><th class="szam">Felületek</th><th class="szam">Bruttó</th><th class="szam">Nyílászárók</th><th class="szam">Nettó</th></tr></thead>
         <tbody>{sorok.map((x) => (
-          <tr><td>{x.rr}</td><td>{HATAR_NEV[x.hatar]}</td><td>{x.taj}</td><td class="szam">{x.db} db</td><td class="szam">{sz(x.brutto, 2)} m²</td><td class="szam">{x.levon > 0 ? `− ${sz(x.levon, 2)} m²` : '–'}</td><td class="szam">{sz(x.netto, 2)} m²</td></tr>
+          <tr><td>{x.rr}</td><td>{HATAR_NEV[x.hatar]}</td><td>{tajSzoveg(x)}</td><td class="szam">{x.db} db</td><td class="szam">{sz(x.brutto, 2)} m²</td><td class="szam">{x.levon > 0 ? `− ${sz(x.levon, 2)} m²` : '–'}</td><td class="szam">{sz(x.netto, 2)} m²</td></tr>
         ))}</tbody>
         <tfoot><tr><td colSpan={4}>Összesen</td><td class="szam">{sz(ossz.brutto, 2)} m²</td><td class="szam">− {sz(ossz.levon, 2)} m²</td><td class="szam">{sz(ossz.netto, 2)} m²</td></tr></tfoot>
       </table></div>
       {azonos.length > 0 && (
         <div class="gombsor" style="margin-top:10px">
-          <button class="gomb" onClick={() => modosit((q) => { feluletekOsszevon(q); })}>Azonos felületek összevonása ({azonos.reduce((a, c) => a + c.length - 1, 0)} felület)</button>
-          <span class="halkabb">Azonos szerkezet, határ, tájolás és hőhidasság; a hosszak (vagy felületek), padlónál a terület és a kerület, nyílászárónál a darabszám összegződik.</span>
+          <button class="gomb" onClick={() => modosit((q) => { feluletekOsszevon(q, undefined, mod); })}>Azonos felületek összevonása {mod === 'osszesen' ? 'összesen' : 'tájolás szerint'} ({azonos.reduce((a, c) => a + c.length - 1, 0)} felület)</button>
+          <span class="halkabb">Azonos szerkezet, határ{mod === 'tajolas' ? ', tájolás' : ''} és hőhidasság; a hosszak (vagy felületek), padlónál a terület és a kerület, nyílászárónál a darabszám összegződik.{mod === 'osszesen' ? ' Összesen: a különböző tájolású falak egy sorba kerülnek, tájolás nélkül – a referenciaépület üvegezési arányát ekkor a teljes homlokzatra számolja. A nyílászárók tájolásonként maradnak (a napnyereség miatt).' : ''}</span>
         </div>
       )}
       {kotetlen.length > 0 && <div class="figyelmeztetes" style="margin-top:10px">{kotetlen.length} nyílászáró-felület nincs falhoz rendelve, így egyik falból sem vonódik le: {kotetlen.map((f) => f.nev).join(', ')}. A „Falban” oszlopban rendeld a megfelelő falhoz.</div>}
