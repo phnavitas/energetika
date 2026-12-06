@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import { HotaroloKepesseg } from './Hotarolo';
 import { BenapozasSzakasz } from './Benapozas';
 import { nyilasSzintek, szintPadlok, uvegAlja, targyHatasok, szogMeretbol, OBJEKTUM_TIPUSOK, type NyilasBenapozas } from '../benapozas';
@@ -15,6 +16,9 @@ type Modosit = (fn: (p: Projekt) => void) => void;
 const HATAROK = (Object.keys(HATAR_NEV) as HatarKod[]).map((k) => ({ ertek: k, nev: HATAR_NEV[k] }));
 const TAJOLASOK = klima.TAJOLASOK.map((t) => ({ ertek: t, nev: t }));
 const HAJLAS = [{ ertek: '90', nev: 'Függőleges' }, { ertek: '60', nev: '60°' }, { ertek: '45', nev: '45°' }, { ertek: '30', nev: '30°' }, { ertek: '0', nev: 'Vízszintes' }];
+
+/** A nyílászáró-táblázat rendezési oszlopai. */
+type NyRendKulcs = 'tipus' | 'db' | 'tajolas' | 'doles' | 'fal' | 'helyiseg' | 'felulet' | 'arnyekolo' | 'farny' | 'napny';
 
 export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: Modosit; eredmeny?: EpuletEredmeny | null }) {
   const g = geometria(p);
@@ -51,10 +55,40 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
     const k = nyKulcs(f);
     const c = nyCsoportok.find((x) => x.k === k); if (c) c.tagok.push(f); else nyCsoportok.push({ k, tagok: [f] });
   }
-  nyCsoportok.sort((a, b) => {
-    const na = p.nyilaszarok.find((x) => x.id === a.tagok[0]!.nyilaszaroId), nb = p.nyilaszarok.find((x) => x.id === b.tagok[0]!.nyilaszaroId);
-    return (nb ? nb.szelesseg * nb.magassag : 0) - (na ? na.szelesseg * na.magassag : 0) || klima.TAJOLASOK.indexOf(a.tagok[0]!.tajolas ?? 'É') - klima.TAJOLASOK.indexOf(b.tagok[0]!.tajolas ?? 'É');
-  });
+  // rendezés: alapból tájolás szerint (É, ÉK, K, … – azon belül a nagyobb nyílászáró elöl), bármelyik oszlopfejlécre
+  // kattintva az az oszlop szerint, újabb kattintásra fordítva (Balázs, 2026-12-06)
+  const [nyRend, setNyRend] = useState<{ k: NyRendKulcs; irany: 1 | -1 }>({ k: 'tajolas', irany: 1 });
+  const nyTerulet = (c: { tagok: Felulet[] }) => { const n = p.nyilaszarok.find((x) => x.id === c.tagok[0]!.nyilaszaroId); return n ? n.szelesseg * n.magassag : 0; };
+  const nyRendErtek = (c: { tagok: Felulet[] }): number | string => {
+    const f = c.tagok[0]!;
+    switch (nyRend.k) {
+      case 'tipus': return p.nyilaszarok.find((x) => x.id === f.nyilaszaroId)?.nev ?? '';
+      case 'db': return c.tagok.reduce((s2, x) => s2 + (x.darab ?? 1) * nyResz(x), 0);
+      case 'tajolas': { const i = klima.TAJOLASOK.indexOf(f.tajolas ?? ('' as never)); return i < 0 ? 99 : i; }
+      case 'doles': return f.hajlasszog ?? 90;
+      case 'fal': return opak.find((o) => o.id === f.szuloId)?.nev ?? '';
+      case 'helyiseg': return p.helyisegek.find((h) => h.id === f.helyisegId)?.nev ?? '';
+      case 'felulet': return c.tagok.reduce((s2, x) => s2 + feluletNettoA(p, x) * nyResz(x), 0);
+      case 'arnyekolo': { const nt = p.nyilaszarok.find((x) => x.id === f.nyilaszaroId); const sajat = f.arnyekolo; return sajat === null ? '' : sajat ? (ARNYEKOLOK.find((a) => a.kod === sajat.kod)?.megnevezes ?? '') : (nt?.arnyekolo ? ARNYEKOLOK.find((a) => a.kod === nt.arnyekolo!.kod)?.megnevezes ?? '' : ''); }
+      case 'farny': { const a = nyilasArnyek(f, p); return a ? [9, 10, 11, 0, 1, 2, 3].reduce((s2, m) => s2 + a.F[m]!, 0) / 7 : 1; }
+      case 'napny': return c.tagok.reduce((s2, x) => s2 + (nyilasNapnyereseg(p, x)?.ideny ?? 0) * nyResz(x), 0);
+    }
+  };
+  {
+    const ert = new Map(nyCsoportok.map((c) => [c, nyRendErtek(c)]));
+    nyCsoportok.sort((a, b) => {
+      const va = ert.get(a)!, vb = ert.get(b)!;
+      const d = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'hu', { numeric: true });
+      return nyRend.irany * d || nyTerulet(b) - nyTerulet(a) || klima.TAJOLASOK.indexOf(a.tagok[0]!.tajolas ?? 'É') - klima.TAJOLASOK.indexOf(b.tagok[0]!.tajolas ?? 'É');
+    });
+  }
+  const nyFej = (k: NyRendKulcs, tartalom: ComponentChildren, extra: { class?: string; title?: string } = {}) => (
+    <th class={extra.class} title={extra.title} aria-sort={nyRend.k === k ? (nyRend.irany === 1 ? 'ascending' : 'descending') : 'none'}>
+      <button class="fej-rendezo" onClick={() => setNyRend((r) => (r.k === k ? { k, irany: (-r.irany) as 1 | -1 } : { k, irany: 1 }))}>
+        {tartalom}<span class="rend-jel" aria-hidden="true">{nyRend.k === k ? (nyRend.irany === 1 ? ' ▲' : ' ▼') : ''}</span>
+      </button>
+    </th>
+  );
   const padlok = p.feluletek.filter((f) => f.fajta === 'padlo');
   /** Felület áthelyezése a lista egy másik eleme elé (húzás) vagy egy hellyel (gombbal) – a saját fajtáján belül. */
   const athelyez = (id: string, celId: string) => modosit((q) => {
@@ -189,7 +223,7 @@ export function HatarolasLepes({ p, modosit, eredmeny }: { p: Projekt; modosit: 
         {nyJelzes && <div class={nyJelzes.hiba ? 'hiba-doboz' : 'figyelmeztetes'} style="margin:8px 0;display:flex;gap:12px;align-items:flex-start"><span style="flex:1">{nyJelzes.uzenet}</span><button class="link-gomb" onClick={() => setNyJelzes(null)}>Bezár</button></div>}
         <div class="tabla-gorgeto">
           <table class="tabla">
-            <thead><tr><th aria-label="Kibontás és törlés"></th><th>Típus</th><th class="szam">Db</th><th>Tájolás</th><th>Dőlés</th><th>Falban</th><th>Helyiség</th><th class="szam">Felület</th><th>Árnyékoló</th><th class="szam" title="Külső akadályok miatti árnyékoltsági tényező (6.25: Fh · Fv · Ff), a fűtési hónapok átlaga – kattintásra az árnyékvetők szöge adható meg">F<sub>árny</sub></th><th class="szam" title="Passzív szoláris nyereség Qsd = Au · 0,9 · gn · F · Gs">Napnyereség<br /><span class="halkabb">idény / év, kWh</span></th></tr></thead>
+            <thead><tr><th aria-label="Kibontás és törlés"></th>{nyFej('tipus', 'Típus')}{nyFej('db', 'Db', { class: 'szam' })}{nyFej('tajolas', 'Tájolás')}{nyFej('doles', 'Dőlés')}{nyFej('fal', 'Falban')}{nyFej('helyiseg', 'Helyiség')}{nyFej('felulet', 'Felület', { class: 'szam' })}{nyFej('arnyekolo', 'Árnyékoló')}{nyFej('farny', <>F<sub>árny</sub></>, { class: 'szam', title: 'Külső akadályok miatti árnyékoltsági tényező (6.25: Fh · Fv · Ff), a fűtési hónapok átlaga – kattintásra az árnyékvetők szöge adható meg' })}{nyFej('napny', <>Napnyereség<br /><span class="halkabb">idény / év, kWh</span></>, { class: 'szam', title: 'Passzív szoláris nyereség Qsd = Au · 0,9 · gn · F · Gs' })}</tr></thead>
             <tbody>
               {nyCsoportok.map(({ k, tagok }) => {
                 const f = tagok[0]!; const ids = new Set(tagok.map((x) => x.id));

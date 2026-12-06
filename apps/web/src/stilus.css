@@ -581,6 +581,13 @@ input.szammezo.kifejezes { text-decoration: underline dotted var(--tus-3); text-
 .tobbsoros-valaszto:focus-within { outline: 2px solid var(--hideg); outline-offset: 1px; }
 .tobbsoros-valaszto:hover { border-color: var(--tus-3); }
 .tabla th.t-nevret { white-space: nowrap; }
+/* rendezhető oszlopfejléc (Határolás – nyílászárók): a fejléc szövege gomb, a jel mutatja az irányt */
+.tabla th .fej-rendezo { all: unset; cursor: pointer; font: inherit; color: inherit; display: inline-block; border-radius: 3px; }
+.tabla th .fej-rendezo:hover { color: var(--tus); text-decoration: underline; text-underline-offset: 3px; }
+.tabla th .fej-rendezo:focus-visible { outline: 2px solid var(--kiemelo, #1d4ed8); outline-offset: 2px; }
+.tabla th[aria-sort="ascending"], .tabla th[aria-sort="descending"] { color: var(--tus); }
+.tabla th.szam .fej-rendezo { text-align: right; }
+.rend-jel { font-size: 10px; }
 .kapcsolo-par { display: inline-flex; gap: 4px; }
 
 /* Oldalsáv: Projektek a logó alatt; az Iroda alatti pontok behúzva (Balázs, 2026-12-01) */
