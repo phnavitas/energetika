@@ -94,7 +94,14 @@ function Elemzo({ p, b, modosit }: { p: Projekt; b: FelujitasBeallitas; modosit:
                 return <>
                   <tr>
                     {csomagok.map((cs, j) => <td style="text-align:center"><input type="checkbox" aria-label={`${betu(j)} – ${cs.nev}`} checked={cs.intezkedesIds.includes(m.id)} onChange={(e) => tag(j, m.id, (e.target as HTMLInputElement).checked)} /></td>)}
-                    <td style="min-width:220px"><button class="link-gomb" aria-expanded={nyitott === m.id} onClick={() => setNyitott(nyitott === m.id ? null : m.id)}>{intezkedesNev(m)}</button></td>
+                    <td style="min-width:220px"><button class="link-gomb" aria-expanded={nyitott === m.id} onClick={() => setNyitott(nyitott === m.id ? null : m.id)}>{intezkedesNev(m)}</button>
+                      {/* gázos fűtés / HMV: a gázbevezetés közvetlenül a sorban is be-/kikapcsolható (a részletek kinyitása nélkül) */}
+                      {(m.tipus === 'futes' || m.tipus === 'hmv') && gazosSzett(m.szettKod) && (
+                        <label class="jelolo" style="display:flex;font-size:13px;margin-top:2px" title="Tervezés, mérőhely, telken belüli vezeték, belső hálózat, műszaki átadás – a költség a részletekben átírható">
+                          <input type="checkbox" checked={!!m.gazBevezetes?.be} onChange={(e) => { const be = (e.target as HTMLInputElement).checked; mb((x) => { const y = x.intezkedesek[i] as typeof m; y.gazBevezetes = { be, ar: y.gazBevezetes?.ar ?? egysegar('gaz_bevezetes') }; }); }} />
+                          gázbevezetéssel (+{Ft(m.gazBevezetes?.ar ?? egysegar('gaz_bevezetes'))} nettó)
+                        </label>
+                      )}</td>
                     <td class="szam">{sz(q.ertek, q.egyseg === 'db' ? 0 : 1)} {q.egyseg}</td>
                     <td class="szam">{Ft(r?.Ibrutto)}</td>
                     <td class="szam">{Ft(r?.megtakaritas)}</td>
