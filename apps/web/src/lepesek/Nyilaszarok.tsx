@@ -389,26 +389,7 @@ function KozosBeallitasok({ n, m, sablonCsere }: { n: NyilaszaroTipus; m: M; sab
                 </select>
               </Mezo>
             )}
-            {n.kovetelmenyKod === 'ajto' && (
-              <Mezo cim="Kialakítás" szeles>
-                <Valaszto ertek={n.vilagito ? 'vilagito' : 'tomor'} valt={(v) => m((x) => {
-                  if (v === 'tomor') { delete x.vilagito; x.gn = 0; return; }
-                  // alapérték: egy 40 cm-es oldalvilágító és 50 cm-es felülvilágító; a tok legalább ekkora lesz, hogy az
-                  // ajtólap 100 × 210 cm maradjon
-                  x.vilagito = { oldal: 1, oldalSzel: 0.4, felul: true, felulMag: 0.5, Uw: 1.1 };
-                  x.szelesseg = Math.max(x.szelesseg, 1.0 + 0.4); x.magassag = Math.max(x.magassag, 2.1 + 0.5);
-                  x.gn = 0.5;
-                })} opciok={[{ ertek: 'tomor', nev: 'Tömör ajtó' }, { ertek: 'vilagito', nev: 'Oldal- és/vagy felülvilágítóval' }]} />
-              </Mezo>
-            )}
             <Mezo cim={n.vilagito && n.kovetelmenyKod === 'ajto' ? 'Ajtólap U' : 'Uw'}><Szam ertek={n.uwKezi} egyseg="W/m²K" valt={(v) => m((x) => { x.uwKezi = v; x.sablonKod = undefined; })} /></Mezo>
-            {n.vilagito && n.kovetelmenyKod === 'ajto' && <>
-              <Mezo cim="Oldalvilágító"><Valaszto ertek={String(n.vilagito.oldal)} valt={(v) => m((x) => { x.vilagito!.oldal = Number(v) as 0 | 1 | 2; })} opciok={[{ ertek: '0', nev: 'Nincs' }, { ertek: '1', nev: 'Egy oldalon' }, { ertek: '2', nev: 'Mindkét oldalon' }]} /></Mezo>
-              {n.vilagito.oldal > 0 && <Mezo cim="Oldalvilágító szélessége" sugo="Egy világítóé, tokkal"><Szam ertek={n.vilagito.oldalSzel} egyseg="m" valt={(v) => m((x) => { x.vilagito!.oldalSzel = v; })} /></Mezo>}
-              <Mezo cim="Felülvilágító"><Valaszto ertek={n.vilagito.felul ? 'igen' : 'nem'} valt={(v) => m((x) => { x.vilagito!.felul = v === 'igen'; })} opciok={[{ ertek: 'nem', nev: 'Nincs' }, { ertek: 'igen', nev: 'Van (teljes szélességben)' }]} /></Mezo>
-              {n.vilagito.felul && <Mezo cim="Felülvilágító magassága"><Szam ertek={n.vilagito.felulMag} egyseg="m" valt={(v) => m((x) => { x.vilagito!.felulMag = v; })} /></Mezo>}
-              <Mezo cim="Világítók Uw" sugo="Az üvegezett mezők teljesítménynyilatkozat szerinti értéke"><Szam ertek={n.vilagito.Uw} egyseg="W/m²K" valt={(v) => m((x) => { x.vilagito!.Uw = v; })} /></Mezo>
-            </>}
             {!(n.vilagito && n.kovetelmenyKod === 'ajto') && <Mezo cim="Keretarány" sugo="Alapérték 30%, 1990 előtti 25%, 0,5 m² alatt 50% (6.3.1)"><Szam ertek={n.keretarany ?? 0.3} valt={(v) => m((x) => { x.keretarany = v; })} /></Mezo>}
             {(n.kovetelmenyKod !== 'ajto' || n.vilagito) && <Mezo cim={n.vilagito ? 'Világítók g (merőleges)' : 'g (merőleges)'}><Szam ertek={n.gn} valt={(v) => m((x) => { x.gn = v; })} /></Mezo>}
           </div>
@@ -507,6 +488,7 @@ function Szerkeszto({ p, n, m, torol, duplikal, sablonCsere, csoportok, csoportN
         <Mezo cim="Szélesség (tokkülméret)"><Szam ertek={n.szelesseg} egyseg="m" valt={(v) => m((x) => { x.szelesseg = v; })} /></Mezo>
         <Mezo cim="Magasság (tokkülméret)"><Szam ertek={n.magassag} egyseg="m" valt={(v) => m((x) => { x.magassag = v; })} /></Mezo>
       </div>
+      <AjtoKialakitas n={n} m={m} />
 
       <div class="kartya ablak-osszegzes">
         <AblakAbra n={n} />
@@ -576,5 +558,37 @@ function Szerkeszto({ p, n, m, torol, duplikal, sablonCsere, csoportok, csoportN
       </>}
       <div class="gombsor"><KonyvtarbaGomb nev={n.nev + n.szelesseg + n.magassag} mentes={(irodaId) => nyilaszaroKonyvtarba(irodaId, n, d.U)} /><button class="gomb" title="Ugyanilyen típus új néven – a méret, az üvegezés, a keret és az árnyékoló is átmásolódik; az elhelyezések nem" onClick={duplikal}>Duplikálás</button><span style="flex:1" /><button class="gomb halk-gomb" onClick={torol}>Típus törlése</button></div>
     </div>
+  );
+}
+
+/** Bejárati ajtó kialakítása: tömör, vagy oldal- és/vagy felülvilágítóval – típusonként (csoportban is), mert a
+ *  bejárati ajtók mérete és kialakítása ajtónként más (Balázs, 2026-12-06: „tömör ajtót hol választom?”). */
+function AjtoKialakitas({ n, m }: { n: NyilaszaroTipus; m: M }) {
+  if (n.kovetelmenyKod !== 'ajto' || n.komponens) return null;
+  return (
+    <section>
+      <h3 style="margin-bottom:8px">Ajtó kialakítása</h3>
+      <div class="racs">
+          {n.kovetelmenyKod === 'ajto' && (
+            <Mezo cim="Kialakítás" szeles>
+              <Valaszto ertek={n.vilagito ? 'vilagito' : 'tomor'} valt={(v) => m((x) => {
+                if (v === 'tomor') { delete x.vilagito; x.gn = 0; return; }
+                // alapérték: egy 40 cm-es oldalvilágító és 50 cm-es felülvilágító; a tok legalább ekkora lesz, hogy az
+                // ajtólap 100 × 210 cm maradjon
+                x.vilagito = { oldal: 1, oldalSzel: 0.4, felul: true, felulMag: 0.5, Uw: 1.1 };
+                x.szelesseg = Math.max(x.szelesseg, 1.0 + 0.4); x.magassag = Math.max(x.magassag, 2.1 + 0.5);
+                x.gn = 0.5;
+              })} opciok={[{ ertek: 'tomor', nev: 'Tömör ajtó' }, { ertek: 'vilagito', nev: 'Oldal- és/vagy felülvilágítóval' }]} />
+            </Mezo>
+          )}
+          {n.vilagito && n.kovetelmenyKod === 'ajto' && <>
+            <Mezo cim="Oldalvilágító"><Valaszto ertek={String(n.vilagito.oldal)} valt={(v) => m((x) => { x.vilagito!.oldal = Number(v) as 0 | 1 | 2; })} opciok={[{ ertek: '0', nev: 'Nincs' }, { ertek: '1', nev: 'Egy oldalon' }, { ertek: '2', nev: 'Mindkét oldalon' }]} /></Mezo>
+            {n.vilagito.oldal > 0 && <Mezo cim="Oldalvilágító szélessége" sugo="Egy világítóé, tokkal"><Szam ertek={n.vilagito.oldalSzel} egyseg="m" valt={(v) => m((x) => { x.vilagito!.oldalSzel = v; })} /></Mezo>}
+            <Mezo cim="Felülvilágító"><Valaszto ertek={n.vilagito.felul ? 'igen' : 'nem'} valt={(v) => m((x) => { x.vilagito!.felul = v === 'igen'; })} opciok={[{ ertek: 'nem', nev: 'Nincs' }, { ertek: 'igen', nev: 'Van (teljes szélességben)' }]} /></Mezo>
+            {n.vilagito.felul && <Mezo cim="Felülvilágító magassága"><Szam ertek={n.vilagito.felulMag} egyseg="m" valt={(v) => m((x) => { x.vilagito!.felulMag = v; })} /></Mezo>}
+            <Mezo cim="Világítók Uw" sugo="Az üvegezett mezők teljesítménynyilatkozat szerinti értéke"><Szam ertek={n.vilagito.Uw} egyseg="W/m²K" valt={(v) => m((x) => { x.vilagito!.Uw = v; })} /></Mezo>
+          </>}
+      </div>
+    </section>
   );
 }
