@@ -7,7 +7,7 @@
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { logoSvg } from './arculat';
 import type { Projekt } from './modell';
-import { mennyiseg, penzaram, csomagIntezkedesei, type Allapot, type Ertekeles, type FelujitasBeallitas, type FelujitasCsomag } from './felujitas';
+import { mennyiseg, penzaram, csomagIntezkedesei, intezkedesNev, type Allapot, type Ertekeles, type FelujitasBeallitas, type FelujitasCsomag } from './felujitas';
 import { epSavSvg, penzaramSvg, osztalySzin, CSOMAG_SZIN } from './felujitasAbrak';
 import { MAG_VERZIO } from './tarolo-tipusok';
 
@@ -85,7 +85,7 @@ export async function felujitasPdf(p: Projekt, b: FelujitasBeallitas, alap: Alla
     const e = (r: Ertekeles) => r.allapot.e!;
     tartalom.push(fejezet('Csomagok összehasonlítása'));
     tartalom.push(tabla([{ text: '', fontSize: 6.8 }, ...oszl], [
-      [{ text: 'Intézkedések', color: SZIN.halk }, ...csomagok.map(({ cs }) => ({ text: csomagIntezkedesei(b, cs).map((x) => x.nev).join('; ') || '–', fontSize: 6.3, alignment: 'right' } as TableCell))],
+      [{ text: 'Intézkedések', color: SZIN.halk }, ...csomagok.map(({ cs }) => ({ text: csomagIntezkedesei(b, cs).map(intezkedesNev).join('; ') || '–', fontSize: 6.3, alignment: 'right' } as TableCell))],
       sor('Beruházás (bruttó)', (r) => `${mFt(r.Ibrutto)} · ${f(r.Ibrutto / AN)} Ft/m²`),
       sor('Energetikai jellemző, kWh/m²a', (r) => ({ text: [{ text: `${f(e(r).indikatorok.fajlagos.EnrenFajl, 1)}  ` }, { text: e(r).besorolas.energetikai, bold: true, color: osztalySzin(e(r).besorolas.energetikai) }], alignment: 'right' })),
       sor('Csökkenés', (r) => `−${f((1 - e(r).indikatorok.fajlagos.EnrenFajl / e0.indikatorok.fajlagos.EnrenFajl) * 100)} %`),
@@ -107,7 +107,7 @@ export async function felujitasPdf(p: Projekt, b: FelujitasBeallitas, alap: Alla
     b.intezkedesek.map((x, i) => {
       const r = egyenkent[i], q = mennyiseg(p, x);
       return [
-        x.nev, `${f(q.ertek, q.egyseg === 'db' ? 0 : 1)} ${q.egyseg}`, Ft(r?.Ibrutto), Ft(r?.megtakaritas),
+        intezkedesNev(x), `${f(q.ertek, q.egyseg === 'db' ? 0 : 1)} ${q.egyseg}`, Ft(r?.Ibrutto), Ft(r?.megtakaritas),
         r?.allapot.e ? { text: [{ text: `${f(r.allapot.e.indikatorok.fajlagos.EnrenFajl, 1)} ` }, { text: r.allapot.e.besorolas.energetikai, bold: true, color: osztalySzin(r.allapot.e.besorolas.energetikai) }], alignment: 'right' } as TableCell : '–',
         r ? (r.megterules === null ? 'nem térül meg' : `${f(r.megterules, 1)} év`) : '–',
         { text: Ft(r?.npv), alignment: 'right', color: r && r.npv < 0 ? SZIN.rossz : SZIN.tus } as TableCell,

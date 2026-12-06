@@ -49,6 +49,9 @@ export const EGYSEGAR: Record<string, { ertek: number; nev: string }> = {
   ablak_3r: { ertek: n(130000), nev: 'Műanyag ablak 3 rétegű üvegezéssel, beépítve (becslés)' },
   ablak_passziv: { ertek: n(180000), nev: 'Passzívház-minőségű ablak, beépítve (becslés)' },
   kondenz_kazan: { ertek: n(1250000), nev: 'Kondenzációs gázkazán 24 kW, cserecsomag (kéménybélelés nélkül)' },
+  // a lakossági gázcsatlakozás belterületen 250 m-ig és a ≤ 4 m³/h-s mérő beszerelése díjmentes (economx.hu, 2024.12.05.);
+  // a felhasználót a tervezés, a mérőhely és a telken belüli vezeték, a belső gázhálózat és a műszaki átadás terheli
+  gaz_bevezetes: { ertek: 650000, nev: 'Gázbevezetés: tervezés, mérőhely, telken belüli vezeték, belső hálózat, műszaki átadás (becslés)' },
   hoszivattyu: { ertek: n(3500000), nev: 'Levegő-víz hőszivattyú 8–10 kW, beépítve (becslés)' },
   pellet_kazan: { ertek: n(2500000), nev: 'Automata pelletkazán 20–25 kW, beépítve (becslés)' },
   hrv: { ertek: n(2600000), nev: 'Központi hővisszanyerős szellőztető légcsatornákkal (becslés)' },

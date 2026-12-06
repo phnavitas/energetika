@@ -21,3 +21,15 @@ describe('felújítási csomagok', () => {
     expect(p[30]!).toBeCloseTo(npv(1e6, 80000, f), 6);
   });
 });
+
+describe('gázbevezetés', () => {
+  it('gázos fűtésnél a bevezetés költsége a beruházáshoz adódik, hőszivattyúnál nem', async () => {
+    const { beruhazas, intezkedesNev } = await import('./felujitas');
+    const p = {} as never;
+    const gaz = { id: 'g', tipus: 'futes' as const, nev: 'Kondenzációs gázkazán', aktiv: false, szettKod: 'gaz_kondenz_radiator', ar: 1250000, gazBevezetes: { be: true, ar: 650000 } };
+    expect(beruhazas(p, gaz)).toBe(1900000);
+    expect(intezkedesNev(gaz)).toBe('Kondenzációs gázkazán + gázbevezetés');
+    expect(beruhazas(p, { ...gaz, gazBevezetes: { be: false, ar: 650000 } })).toBe(1250000);
+    expect(beruhazas(p, { ...gaz, szettKod: 'hsz_levego_viz_radiator' })).toBe(1250000);
+  });
+});

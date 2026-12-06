@@ -39,11 +39,19 @@ export interface Penzugy {
 export type Intezkedes =
   | { id: string; tipus: 'szigeteles'; nev: string; aktiv: boolean; szerep: Szerep; retegrendIds: string[]; anyagId: string; dCm: number; arAlap: number; arCm: number }
   | { id: string; tipus: 'nyilaszaro'; nev: string; aktiv: boolean; sablonKod: string; arM2: number; csakAblak: boolean }
-  | { id: string; tipus: 'futes'; nev: string; aktiv: boolean; szettKod: string; ar: number }
-  | { id: string; tipus: 'hmv'; nev: string; aktiv: boolean; szettKod: string; ar: number }
+  | { id: string; tipus: 'futes'; nev: string; aktiv: boolean; szettKod: string; ar: number; gazBevezetes?: GazBevezetes }
+  | { id: string; tipus: 'hmv'; nev: string; aktiv: boolean; szettKod: string; ar: number; gazBevezetes?: GazBevezetes }
   | { id: string; tipus: 'szellozes'; nev: string; aktiv: boolean; szettKod: string; ar: number }
   | { id: string; tipus: 'napelem'; nev: string; aktiv: boolean; kWp: number; arKWp: number; hajlasszog: number; tajolas: 'D' | 'DK_DNy' | 'K_Ny' }
   | { id: string; tipus: 'legzaras'; nev: string; aktiv: boolean; ar: number };
+
+/** Gázbevezetés gázüzemű fűtéshez / HMV-hez (Balázs, 2026-12-06: „gázhoz a bevezetést is lehessen választani, ami
+ *  plusz költség lesz”): bekapcsolva a költsége a beruházáshoz adódik. */
+export interface GazBevezetes { be: boolean; ar: number }
+/** Gázüzemű-e a fűtési / HMV-szett (kód szerint). */
+export const gazosSzett = (kod: string) => /^gaz|gazkonvektor/.test(kod);
+/** Az intézkedés megjelenített neve (a gázbevezetéssel). */
+export const intezkedesNev = (m: Intezkedes) => ((m.tipus === 'futes' || m.tipus === 'hmv') && m.gazBevezetes?.be && gazosSzett(m.szettKod) ? `${m.nev} + gázbevezetés` : m.nev);
 
 export interface FelujitasBeallitas {
   arak: EnergiaArak; penzugy: Penzugy; intezkedesek: Intezkedes[];
@@ -97,6 +105,7 @@ export function beruhazas(p: Projekt, m: Intezkedes): number {
     case 'szigeteles': return q * (m.arAlap + m.arCm * m.dCm);
     case 'nyilaszaro': return q * m.arM2;
     case 'napelem': return m.kWp * m.arKWp;
+    case 'futes': case 'hmv': return m.ar + (m.gazBevezetes?.be && gazosSzett(m.szettKod) ? m.gazBevezetes.ar : 0);
     default: return m.ar;
   }
 }

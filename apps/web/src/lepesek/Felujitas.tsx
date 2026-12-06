@@ -5,7 +5,7 @@ import { ujId, SZEREP_NEV, type Projekt, type Szerep } from '../modell';
 import { anyag } from '../katalogus';
 import { SZIG_VALASZTEK } from '../tipologiaRetegek';
 import {
-  alapIntezkedesek, beruhazas, ertekel, mennyiseg, szamol, vastagsagGorbe, annuitas, csomagLista, csomagokRogzit, csomagIntezkedesei, penzaram,
+  alapIntezkedesek, beruhazas, ertekel, intezkedesNev, gazosSzett, mennyiseg, szamol, vastagsagGorbe, annuitas, csomagLista, csomagokRogzit, csomagIntezkedesei, penzaram,
   type FelujitasBeallitas, type Intezkedes, type Allapot, type Ertekeles,
 } from '../felujitas';
 import { epSavSvg, penzaramSvg, CSOMAG_SZIN } from '../felujitasAbrak';
@@ -94,7 +94,7 @@ function Elemzo({ p, b, modosit }: { p: Projekt; b: FelujitasBeallitas; modosit:
                 return <>
                   <tr>
                     {csomagok.map((cs, j) => <td style="text-align:center"><input type="checkbox" aria-label={`${betu(j)} – ${cs.nev}`} checked={cs.intezkedesIds.includes(m.id)} onChange={(e) => tag(j, m.id, (e.target as HTMLInputElement).checked)} /></td>)}
-                    <td style="min-width:220px"><button class="link-gomb" aria-expanded={nyitott === m.id} onClick={() => setNyitott(nyitott === m.id ? null : m.id)}>{m.nev}</button></td>
+                    <td style="min-width:220px"><button class="link-gomb" aria-expanded={nyitott === m.id} onClick={() => setNyitott(nyitott === m.id ? null : m.id)}>{intezkedesNev(m)}</button></td>
                     <td class="szam">{sz(q.ertek, q.egyseg === 'db' ? 0 : 1)} {q.egyseg}</td>
                     <td class="szam">{Ft(r?.Ibrutto)}</td>
                     <td class="szam">{Ft(r?.megtakaritas)}</td>
@@ -103,7 +103,7 @@ function Elemzo({ p, b, modosit }: { p: Projekt; b: FelujitasBeallitas; modosit:
                     <td class="szam" style={r && r.npv < 0 ? 'color:var(--hiba)' : ''}>{Ft(r?.npv)}</td>
                     <td><button class="gomb halk-gomb" onClick={() => mb((x) => { const id = x.intezkedesek[i]!.id; x.intezkedesek.splice(i, 1); for (const cs of x.csomagok ?? []) cs.intezkedesIds = cs.intezkedesIds.filter((y) => y !== id); })}>Törlés</button></td>
                   </tr>
-                  {nyitott === m.id && <tr class="reszlet-sor"><td colSpan={8 + csomagok.length}><IntezkedesSzerkeszto p={p} m={m} alap={alap} b={b} r={r} mm={(fn) => mb((x) => fn(x.intezkedesek[i]!))} /></td></tr>}
+                  {nyitott === m.id && <tr class="reszlet-sor"><td colSpan={8 + csomagok.length}><IntezkedesSzerkeszto p={p} m={m} alap={alap} b={b} r={r} vanGaz={!!alap.koltseg?.tetelek.some((t) => t.nev === 'Földgáz')} mm={(fn) => mb((x) => fn(x.intezkedesek[i]!))} /></td></tr>}
                 </>;
               })}
             </tbody>
@@ -113,7 +113,7 @@ function Elemzo({ p, b, modosit }: { p: Projekt; b: FelujitasBeallitas; modosit:
           <select value="" aria-label="Intézkedés hozzáadása" onChange={(e) => {
             const v = (e.target as HTMLSelectElement).value;
             if (!v) return;
-            mb((x) => { const u = ujIntezkedes(p, v); if (u) x.intezkedesek.push(u); });
+            mb((x) => { const u = ujIntezkedes(p, v, alap.koltseg?.tetelek.some((t) => t.nev === 'Földgáz') ?? true); if (u) x.intezkedesek.push(u); });
             (e.target as HTMLSelectElement).value = '';
           }}>
             <option value="">Intézkedés hozzáadása…</option>
@@ -183,7 +183,7 @@ function Elemzo({ p, b, modosit }: { p: Projekt; b: FelujitasBeallitas; modosit:
   );
 }
 
-function ujIntezkedes(p: Projekt, v: string): Intezkedes | null {
+function ujIntezkedes(p: Projekt, v: string, vanGaz = true): Intezkedes | null {
   const [t, k] = v.split(':') as [string, string | undefined];
   if (t === 'szig' && k) {
     const sz0 = k as Szerep;
@@ -191,15 +191,17 @@ function ujIntezkedes(p: Projekt, v: string): Intezkedes | null {
     return alap ?? { id: ujId(), tipus: 'szigeteles', nev: `${SZEREP_NEV[sz0]} hőszigetelése`, aktiv: false, szerep: sz0, retegrendIds: p.retegrendek.filter((r) => r.szerep === sz0).map((r) => r.id), anyagId: 'eps80_feher', dCm: 10, arAlap: egysegar(`${sz0}_alap`), arCm: egysegar(`${sz0}_cm`) };
   }
   if (t === 'ny' && k) { const s = NS.NYILASZARO_SABLONOK.find((x) => x.kod === k)!; return { id: ujId(), tipus: 'nyilaszaro', nev: `Ablakcsere: ${s.nev}`, aktiv: false, sablonKod: k, arM2: egysegar(k.includes('3r') ? 'ablak_3r' : 'ablak_2r'), csakAblak: true }; }
-  if (t === 'futes' && k) return { id: ujId(), tipus: 'futes', nev: FUTES_SZETTEK.find((s) => s.kod === k)!.nev, aktiv: false, szettKod: k, ar: egysegar(k.startsWith('hsz') ? 'hoszivattyu' : k.startsWith('pellet') ? 'pellet_kazan' : 'kondenz_kazan') };
-  if (t === 'hmv' && k) return { id: ujId(), tipus: 'hmv', nev: HMV_SZETTEK.find((s) => s.kod === k)!.nev, aktiv: false, szettKod: k, ar: egysegar(k.includes('napkollektor') ? 'napkollektor' : 'hmv_tarolo') };
+  // gázüzemű rendszer gáz nélküli épületbe: a gázbevezetés alapból bekapcsolva (költsége átírható, kikapcsolható)
+  const gb = (kod: string) => (gazosSzett(kod) ? { gazBevezetes: { be: !vanGaz, ar: egysegar('gaz_bevezetes') } } : {});
+  if (t === 'futes' && k) return { id: ujId(), tipus: 'futes', nev: FUTES_SZETTEK.find((s) => s.kod === k)!.nev, aktiv: false, szettKod: k, ar: egysegar(k.startsWith('hsz') ? 'hoszivattyu' : k.startsWith('pellet') ? 'pellet_kazan' : 'kondenz_kazan'), ...gb(k) };
+  if (t === 'hmv' && k) return { id: ujId(), tipus: 'hmv', nev: HMV_SZETTEK.find((s) => s.kod === k)!.nev, aktiv: false, szettKod: k, ar: egysegar(k.includes('napkollektor') ? 'napkollektor' : 'hmv_tarolo'), ...gb(k) };
   if (t === 'szell' && k) return { id: ujId(), tipus: 'szellozes', nev: SZELLOZES_SZETTEK.find((s) => s.kod === k)!.nev, aktiv: false, szettKod: k, ar: egysegar('hrv') };
   if (t === 'napelem') return { id: ujId(), tipus: 'napelem', nev: 'Napelem', aktiv: false, kWp: 5, arKWp: egysegar('napelem_kwp'), hajlasszog: 35, tajolas: 'D' };
   if (t === 'legzaras') return { id: ujId(), tipus: 'legzaras', nev: 'Légtömörség javítása (tömítés, csatlakozások)', aktiv: false, ar: egysegar('legzaras') };
   return null;
 }
 
-function IntezkedesSzerkeszto({ p, m, alap, b, r, mm }: { p: Projekt; m: Intezkedes; alap: Allapot; b: FelujitasBeallitas; r: Ertekeles | undefined; mm: (fn: (m: Intezkedes) => void) => void }) {
+function IntezkedesSzerkeszto({ p, m, alap, b, r, mm, vanGaz }: { p: Projekt; m: Intezkedes; alap: Allapot; b: FelujitasBeallitas; r: Ertekeles | undefined; mm: (fn: (m: Intezkedes) => void) => void; vanGaz: boolean }) {
   const gorbe = useMemo(() => (m.tipus === 'szigeteles' ? vastagsagGorbe(p, alap, m, b) : null), [p, alap, b, m]);
   return (
     <div style="display:flex;flex-direction:column;gap:10px;padding:6px 0">
@@ -230,6 +232,12 @@ function IntezkedesSzerkeszto({ p, m, alap, b, r, mm }: { p: Projekt; m: Intezke
         {(m.tipus === 'futes' || m.tipus === 'hmv' || m.tipus === 'szellozes' || m.tipus === 'legzaras') && (
           <Mezo cim="Beruházási költség" sugo="Nettó, beépítve"><Szam ertek={m.ar} egyseg="Ft" valt={(v) => mm((x) => { (x as { ar: number }).ar = v; })} /></Mezo>
         )}
+        {(m.tipus === 'futes' || m.tipus === 'hmv') && gazosSzett(m.szettKod) && <>
+          <Mezo cim="Gázbevezetés" sugo={vanGaz ? 'A jelenlegi épületben már van földgáz' : 'A jelenlegi épületben nincs földgáz – a bevezetés valószínűleg szükséges'}>
+            <Valaszto ertek={m.gazBevezetes?.be ? 'igen' : 'nem'} valt={(v) => mm((x) => { const y = x as typeof m; y.gazBevezetes = { be: v === 'igen', ar: y.gazBevezetes?.ar ?? egysegar('gaz_bevezetes') }; })} opciok={[{ ertek: 'nem', nev: 'Nincs (meglévő gázcsatlakozás)' }, { ertek: 'igen', nev: 'Új gázbevezetéssel' }]} />
+          </Mezo>
+          {m.gazBevezetes?.be && <Mezo cim="Gázbevezetés költsége" sugo="Nettó: tervezés, mérőhely, telken belüli vezeték, belső hálózat, műszaki átadás. A csatlakozás belterületen 250 m-ig és a mérő díjmentes."><Szam ertek={m.gazBevezetes.ar} egyseg="Ft" valt={(v) => mm((x) => { (x as typeof m).gazBevezetes!.ar = v; })} /></Mezo>}
+        </>}
         {m.tipus === 'napelem' && <>
           <Mezo cim="Teljesítmény"><Szam ertek={m.kWp} egyseg="kWp" valt={(v) => mm((x) => { (x as typeof m).kWp = v; })} /></Mezo>
           <Mezo cim="Fajlagos ár" sugo="Nettó, beépítve"><Szam ertek={m.arKWp} egyseg="Ft/kWp" valt={(v) => mm((x) => { (x as typeof m).arKWp = v; })} /></Mezo>
