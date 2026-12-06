@@ -1,3 +1,4 @@
+import { csomagLista } from './felujitas';
 import { render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Logo } from './arculat';
@@ -399,7 +400,7 @@ function App() {
     villamossag: p.gepeszet.napelem.length ? `${sz(p.gepeszet.napelem.reduce((a, n) => a + n.kWp, 0), 1)} kWp napelem` : `${p.gepeszet.villamos?.fogyasztok.length ?? 0} fogyasztó`,
     eredmeny: e ? `${e.besorolas.energetikai} osztály` : 'hiányos adatok',
     alternativ: p.alternativ ? 'vizsgálva' : 'nincs vizsgálat',
-    felujitas: p.felujitas ? `${p.felujitas.intezkedesek.filter((m) => m.aktiv).length} intézkedés` : 'nincs elemzés',
+    felujitas: p.felujitas ? (() => { const l = csomagLista(p.felujitas); return l.length > 1 ? `${l.length} csomag` : `${l[0]?.intezkedesIds.length ?? 0} intézkedés`; })() : 'nincs elemzés',
     tanusitvany: !profil?.nev ? 'tanúsító hiányzik' : jogosult ? profil.nev : 'kamarai szám nélkül',
   };
   /** Lépésenkénti készültség: kesz / hiany (kötelező, de hiányos) / figy (kész, de nem felel meg) / null (opcionális, nincs mit jelezni). */

@@ -632,3 +632,6 @@ input.szammezo.kifejezes { text-decoration: underline dotted var(--tus-3); text-
 .havi-f th, .havi-f td { padding: 1px 2px; text-align: center; font-weight: 400; color: var(--tus-3); }
 .havi-f td { color: var(--tus); font-variant-numeric: tabular-nums; }
 .havi-f td.fut { font-weight: 650; }
+
+/* felújítási csomagok ábrái (felujitasAbrak.ts – SVG-szöveg) */
+.felujitas-abra svg { width: 100%; height: auto; display: block; }

@@ -45,7 +45,36 @@ export type Intezkedes =
   | { id: string; tipus: 'napelem'; nev: string; aktiv: boolean; kWp: number; arKWp: number; hajlasszog: number; tajolas: 'D' | 'DK_DNy' | 'K_Ny' }
   | { id: string; tipus: 'legzaras'; nev: string; aktiv: boolean; ar: number };
 
-export interface FelujitasBeallitas { arak: EnergiaArak; penzugy: Penzugy; intezkedesek: Intezkedes[] }
+export interface FelujitasBeallitas {
+  arak: EnergiaArak; penzugy: Penzugy; intezkedesek: Intezkedes[];
+  /** Több felújítási csomag egyszerre, mindegyik külön értékelve (Balázs, 2026-12-06: „felújítási csomagok, lehessen
+   *  egyszerre hozzáadni, de külön vizsgálni az értékét”). Ha nincs megadva: egy csomag az `aktiv` intézkedésekből. */
+  csomagok?: FelujitasCsomag[];
+}
+
+export interface FelujitasCsomag { id: string; nev: string; intezkedesIds: string[] }
+
+/** A beállítás csomagjai (a régi, egycsomagos projektnél az `aktiv` intézkedésekből). */
+export function csomagLista(b: FelujitasBeallitas): FelujitasCsomag[] {
+  if (b.csomagok?.length) return b.csomagok;
+  return [{ id: 'cs1', nev: 'Felújítási csomag', intezkedesIds: b.intezkedesek.filter((m) => m.aktiv).map((m) => m.id) }];
+}
+/** A csomagok kiírása a beállításba (első módosításkor a régi `aktiv` jelölésből). */
+export function csomagokRogzit(b: FelujitasBeallitas): FelujitasCsomag[] {
+  if (!b.csomagok?.length) b.csomagok = structuredClone(csomagLista(b));
+  return b.csomagok;
+}
+/** A csomag intézkedései a lista sorrendjében. */
+export function csomagIntezkedesei(b: FelujitasBeallitas, cs: FelujitasCsomag): Intezkedes[] {
+  return b.intezkedesek.filter((m) => cs.intezkedesIds.includes(m.id));
+}
+/** Az évenkénti halmozott diszkontált pénzáram (0. év: −I) a pénzügyi feltételekkel – a megtérülés grafikonjához. */
+export function penzaram(I: number, S: number, f: Penzugy): number[] {
+  const i = f.kamat / 100, g = f.energiaArNovekedes / 100;
+  const ki = [-I];
+  for (let t = 1; t <= f.idoszak; t++) ki.push(ki[t - 1]! + (S * (1 + g) ** (t - 1)) / (1 + i) ** t);
+  return ki;
+}
 
 /** Az intézkedés által érintett mennyiség (m², db, kWp). */
 export function mennyiseg(p: Projekt, m: Intezkedes): { ertek: number; egyseg: string } {

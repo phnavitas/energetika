@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'preact/hooks';
 import { nyilaszaroSablon as NS, FUTES_SZETTEK, HMV_SZETTEK, SZELLOZES_SZETTEK } from '@mag/index';
-import { Mezo, Szam, Szoveg, Valaszto, sz, MindJelolo } from '../ui';
+import { Mezo, Szam, Szoveg, Valaszto, sz } from '../ui';
 import { ujId, SZEREP_NEV, type Projekt, type Szerep } from '../modell';
 import { anyag } from '../katalogus';
 import { SZIG_VALASZTEK } from '../tipologiaRetegek';
 import {
-  alapIntezkedesek, beruhazas, ertekel, mennyiseg, szamol, vastagsagGorbe, annuitas,
+  alapIntezkedesek, beruhazas, ertekel, mennyiseg, szamol, vastagsagGorbe, annuitas, csomagLista, csomagokRogzit, csomagIntezkedesei, penzaram,
   type FelujitasBeallitas, type Intezkedes, type Allapot, type Ertekeles,
 } from '../felujitas';
+import { epSavSvg, penzaramSvg, CSOMAG_SZIN } from '../felujitasAbrak';
+import { letolt } from '../letoltes';
 import { ALAP_ARAK, ALAP_PENZUGY, EGYSEGAR, EGYSEGAR_FORRAS, ARAK_DATUM } from '../felujitasArak';
 
 type Modosit = (fn: (p: Projekt) => void) => void;
@@ -36,9 +38,24 @@ function Elemzo({ p, b, modosit }: { p: Projekt; b: FelujitasBeallitas; modosit:
   const mb = (fn: (x: FelujitasBeallitas) => void) => modosit((q) => fn(q.felujitas!));
   const alap = useMemo(() => szamol(p, b.arak), [p, b.arak]);
   const egyenkent = useMemo(() => (alap.koltseg ? b.intezkedesek.map((m) => ertekel(p, alap, [m], b)) : []), [p, alap, b]);
-  const aktivak = b.intezkedesek.filter((m) => m.aktiv);
-  const csomag = useMemo(() => (alap.koltseg && aktivak.length ? ertekel(p, alap, aktivak, b) : null), [p, alap, b]);
+  // több csomag egyszerre, mindegyik külön értékelve
+  const csomagok = csomagLista(b);
+  const csomagEredmeny = useMemo(() => csomagok.map((cs) => { const l = csomagIntezkedesei(b, cs); return { cs, r: alap.koltseg && l.length ? ertekel(p, alap, l, b) : null }; }), [p, alap, b]);
   const [nyitott, setNyitott] = useState<string | null>(null);
+  const [pdfHiba, setPdfHiba] = useState<string | null>(null);
+  const [pdfFut, setPdfFut] = useState(false);
+  const tag = (j: number, id: string, be: boolean) => mb((x) => { const cs = csomagokRogzit(x)[j]!; const l = new Set(cs.intezkedesIds); if (be) l.add(id); else l.delete(id); cs.intezkedesIds = x.intezkedesek.filter((m) => l.has(m.id)).map((m) => m.id); });
+  const betu = (j: number) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[j] ?? String(j + 1);
+  async function pdf() {
+    setPdfFut(true); setPdfHiba(null);
+    try {
+      const { felujitasPdf } = await import('../felujitasPdf');
+      const sorok = csomagEredmeny.filter((x): x is { cs: typeof x.cs; r: Ertekeles } => !!x.r);
+      const buf = await felujitasPdf(p, b, alap, egyenkent, sorok);
+      setPdfHiba(await letolt(`${(p.meta.nev || 'projekt').replace(/[^\p{L}\p{N} _-]/gu, '')}-felujitasi-javaslat.pdf`, buf, 'application/pdf'));
+    } catch (err) { setPdfHiba((err as Error).message); }
+    setPdfFut(false);
+  }
 
   if (alap.hiba || !alap.e || !alap.koltseg) {
     return <section class="szakasz"><h2>Felújítás-elemző</h2><div class="hiba-doboz">A jelenlegi állapot nem számolható: {alap.hiba}</div></section>;
@@ -66,17 +83,17 @@ function Elemzo({ p, b, modosit }: { p: Projekt; b: FelujitasBeallitas; modosit:
 
       <section class="szakasz">
         <h2>Intézkedések</h2>
-        <p class="halk">Mindegyik intézkedés hatását önmagában is kiszámolja a program; a bejelölt intézkedések együtt alkotják a felújítási csomagot (a csomag hatása nem egyenlő az egyenkénti hatások összegével). Az egységárak nettók; a megtérülés a bruttó (ÁFA-s) beruházással számol.</p>
+        <p class="halk">Mindegyik intézkedés hatását önmagában is kiszámolja a program; a betűs oszlopok a csomagok (A, B, …): a bejelölt intézkedések együtt alkotják az adott csomagot, és minden csomag külön értékelődik (a csomag hatása nem egyenlő az egyenkénti hatások összegével). Az egységárak nettók; a megtérülés a bruttó (ÁFA-s) beruházással számol.</p>
         <div class="tabla-gorgeto">
           <table class="tabla felujitas-tabla">
-            <thead><tr><th><MindJelolo db={b.intezkedesek.filter((m) => m.aktiv).length} ossz={b.intezkedesek.length} szoveg="Csomagban" valt={(be) => mb((x) => { for (const m of x.intezkedesek) m.aktiv = be; })} /></th><th>Intézkedés</th><th class="szam">Mennyiség</th><th class="szam">Beruházás (bruttó)</th><th class="szam">Megtakarítás/év</th><th class="szam">Ep után</th><th class="szam">Megtérülés</th><th class="szam">Nettó jelenérték</th><th></th></tr></thead>
+            <thead><tr>{csomagok.map((cs, j) => <th style="text-align:center" title={`${betu(j)} – ${cs.nev}: a bejelölt intézkedések együtt`}><span style={`color:${CSOMAG_SZIN[j % CSOMAG_SZIN.length]}`}>{betu(j)}</span></th>)}<th>Intézkedés</th><th class="szam">Mennyiség</th><th class="szam">Beruházás (bruttó)</th><th class="szam">Megtakarítás/év</th><th class="szam">Ep után</th><th class="szam">Megtérülés</th><th class="szam">Nettó jelenérték</th><th></th></tr></thead>
             <tbody>
               {b.intezkedesek.map((m, i) => {
                 const r = egyenkent[i];
                 const q = mennyiseg(p, m);
                 return <>
                   <tr>
-                    <td><input type="checkbox" aria-label="Csomagban" checked={m.aktiv} onChange={(e) => mb((x) => { x.intezkedesek[i]!.aktiv = (e.target as HTMLInputElement).checked; })} /></td>
+                    {csomagok.map((cs, j) => <td style="text-align:center"><input type="checkbox" aria-label={`${betu(j)} – ${cs.nev}`} checked={cs.intezkedesIds.includes(m.id)} onChange={(e) => tag(j, m.id, (e.target as HTMLInputElement).checked)} /></td>)}
                     <td style="min-width:220px"><button class="link-gomb" aria-expanded={nyitott === m.id} onClick={() => setNyitott(nyitott === m.id ? null : m.id)}>{m.nev}</button></td>
                     <td class="szam">{sz(q.ertek, q.egyseg === 'db' ? 0 : 1)} {q.egyseg}</td>
                     <td class="szam">{Ft(r?.Ibrutto)}</td>
@@ -84,9 +101,9 @@ function Elemzo({ p, b, modosit }: { p: Projekt; b: FelujitasBeallitas; modosit:
                     <td class="szam">{r?.allapot.e ? `${sz(r.allapot.e.indikatorok.fajlagos.EnrenFajl, 1)} (${r.allapot.e.besorolas.energetikai})` : '–'}</td>
                     <td class="szam">{r ? (r.megterules === null ? 'nem térül meg' : `${sz(r.megterules, 1)} év`) : '–'}</td>
                     <td class="szam" style={r && r.npv < 0 ? 'color:var(--hiba)' : ''}>{Ft(r?.npv)}</td>
-                    <td><button class="gomb halk-gomb" onClick={() => mb((x) => { x.intezkedesek.splice(i, 1); })}>Törlés</button></td>
+                    <td><button class="gomb halk-gomb" onClick={() => mb((x) => { const id = x.intezkedesek[i]!.id; x.intezkedesek.splice(i, 1); for (const cs of x.csomagok ?? []) cs.intezkedesIds = cs.intezkedesIds.filter((y) => y !== id); })}>Törlés</button></td>
                   </tr>
-                  {nyitott === m.id && <tr class="reszlet-sor"><td colSpan={9}><IntezkedesSzerkeszto p={p} m={m} alap={alap} b={b} r={r} mm={(fn) => mb((x) => fn(x.intezkedesek[i]!))} /></td></tr>}
+                  {nyitott === m.id && <tr class="reszlet-sor"><td colSpan={8 + csomagok.length}><IntezkedesSzerkeszto p={p} m={m} alap={alap} b={b} r={r} mm={(fn) => mb((x) => fn(x.intezkedesek[i]!))} /></td></tr>}
                 </>;
               })}
             </tbody>
@@ -107,11 +124,35 @@ function Elemzo({ p, b, modosit }: { p: Projekt; b: FelujitasBeallitas; modosit:
             <optgroup label="Szellőzés">{SZELLOZES_SZETTEK.map((s) => <option value={`szell:${s.kod}`}>{s.nev}</option>)}</optgroup>
             <optgroup label="Egyéb"><option value="napelem">Napelem</option><option value="legzaras">Légtömörség javítása</option></optgroup>
           </select>
-          <button class="gomb halk-gomb" onClick={() => mb((x) => { x.intezkedesek = alapIntezkedesek(p, (k) => egysegar(k)); })}>Javasolt intézkedések visszaállítása</button>
+          <button class="gomb halk-gomb" onClick={() => mb((x) => { x.intezkedesek = alapIntezkedesek(p, (k) => egysegar(k)); delete x.csomagok; })}>Javasolt intézkedések visszaállítása</button>
+        </div>
+        <h3 style="margin:16px 0 6px">Csomagok</h3>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          {csomagok.map((cs, j) => (
+            <div class="gombsor" style="gap:8px;align-items:flex-end">
+              <span style={`font-weight:600;width:18px;color:${CSOMAG_SZIN[j % CSOMAG_SZIN.length]}`}>{betu(j)}</span>
+              <div style="min-width:220px;flex:1;max-width:420px"><input type="text" aria-label={`${betu(j)} csomag neve`} value={cs.nev} onInput={(e) => { const v = (e.target as HTMLInputElement).value; mb((x) => { csomagokRogzit(x)[j]!.nev = v; }); }} /></div>
+              <span class="halkabb">{cs.intezkedesIds.length} intézkedés</span>
+              <button class="gomb halk-gomb" onClick={() => mb((x) => { const l = csomagokRogzit(x); l.splice(j + 1, 0, { id: ujId(), nev: `${l[j]!.nev} (másolat)`, intezkedesIds: [...l[j]!.intezkedesIds] }); })}>Másolat</button>
+              {csomagok.length > 1 && <button class="gomb halk-gomb" onClick={() => mb((x) => { csomagokRogzit(x).splice(j, 1); })}>Törlés</button>}
+            </div>
+          ))}
+          <div class="gombsor" style="gap:8px">
+            <button class="gomb" onClick={() => mb((x) => { const l = csomagokRogzit(x); l.push({ id: ujId(), nev: `${l.length + 1}. csomag`, intezkedesIds: [] }); })}>Új csomag</button>
+            <button class="gomb" title="Minden intézkedésből külön, egy-intézkedéses csomag – egyszerre hozzáadva, egyenként összehasonlítható" onClick={() => mb((x) => { const l = csomagokRogzit(x); for (const m of x.intezkedesek) if (!l.some((c) => c.intezkedesIds.length === 1 && c.intezkedesIds[0] === m.id)) l.push({ id: ujId(), nev: m.nev, intezkedesIds: [m.id] }); })}>Minden intézkedés külön csomagként</button>
+          </div>
         </div>
       </section>
 
-      {csomag && <CsomagEredmeny alap={alap} r={csomag} b={b} AN={AN} />}
+      {csomagEredmeny.some((x) => x.r) && <CsomagOsszehasonlitas alap={alap} sorok={csomagEredmeny} b={b} AN={AN} />}
+      <section class="szakasz">
+        <div class="gombsor" style="gap:12px;align-items:center">
+          <button class="gomb fo" disabled={pdfFut || !csomagEredmeny.some((x) => x.r)} onClick={pdf}>{pdfFut ? 'PDF készül…' : 'Felújítási javaslat nyomtatáshoz (PDF, 1 oldal)'}</button>
+          <span class="halkabb">A jelenlegi állapot, a csomagok összehasonlítása ábrákkal, az intézkedések egyenként és a feltételek – egy A4-es lapon.</span>
+        </div>
+        {pdfHiba && <div class="hiba-doboz" style="margin-top:8px">{pdfHiba}</div>}
+      </section>
+      {csomagEredmeny.map(({ cs, r }, j) => r && <details style="margin:0 0 8px"><summary style="cursor:pointer;font-weight:600"><span style={`color:${CSOMAG_SZIN[j % CSOMAG_SZIN.length]}`}>{betu(j)}</span> – {cs.nev}: részletek</summary><CsomagEredmeny alap={alap} r={r} b={b} AN={AN} cim={`${betu(j)} – ${cs.nev}`} /></details>)}
 
       <section class="szakasz">
         <h2>Árak és pénzügyi feltételek</h2>
@@ -223,12 +264,12 @@ function VastagsagAbra({ g, aktiv }: { g: { d: number; npv: number; I: number; S
   );
 }
 
-function CsomagEredmeny({ alap, r, b, AN }: { alap: Allapot; r: Ertekeles; b: FelujitasBeallitas; AN: number }) {
+function CsomagEredmeny({ alap, r, b, AN, cim = 'Felújítási csomag' }: { alap: Allapot; r: Ertekeles; b: FelujitasBeallitas; AN: number; cim?: string }) {
   const e0 = alap.e!, e1 = r.allapot.e;
-  if (!e1 || !r.allapot.koltseg) return <section class="szakasz"><h2>Felújítási csomag</h2><div class="hiba-doboz">{r.allapot.hiba}</div></section>;
+  if (!e1 || !r.allapot.koltseg) return <section class="szakasz"><h2>{cim}</h2><div class="hiba-doboz">{r.allapot.hiba}</div></section>;
   return (
     <section class="szakasz">
-      <h2>Felújítási csomag</h2>
+      <h2>{cim}</h2>
       <div class="kartya" style="display:flex;gap:28px;flex-wrap:wrap">
         <div><p class="halkabb">Beruházás</p><h2>{Ft(r.Ibrutto)}</h2><p class="halkabb">nettó {Ft(r.I)} · {sz(r.Ibrutto / AN, 0)} Ft/m²</p></div>
         <div><p class="halkabb">Energetikai jellemző</p><h2>{sz(e0.indikatorok.fajlagos.EnrenFajl, 1)} → {sz(e1.indikatorok.fajlagos.EnrenFajl, 1)}</h2><p class="halkabb">{e0.besorolas.energetikai} → {e1.besorolas.energetikai} · −{sz((1 - e1.indikatorok.fajlagos.EnrenFajl / e0.indikatorok.fajlagos.EnrenFajl) * 100, 0)}%</p></div>
@@ -238,6 +279,40 @@ function CsomagEredmeny({ alap, r, b, AN }: { alap: Allapot; r: Ertekeles; b: Fe
         <div><p class="halkabb">CO₂-csökkenés</p><h2>{sz(e0.indikatorok.osszes.CO2 - e1.indikatorok.osszes.CO2, 0)} kg/a</h2></div>
       </div>
       <p class="halkabb" style="margin-top:8px">Követelmények a felújítás után: q {e1.kovetelmeny.qmMegfelel ? 'megfelel' : 'nem felel meg'} ({sz(e1.qm, 3)} ≤ {sz(e1.kovetelmeny.qmMax, 3)} W/m³K), jelentős felújítás szintje {e1.kovetelmeny.jelentosFelujitas.teljesul ? 'teljesül' : 'nem teljesül'}, közel nulla szint {e1.kovetelmeny.kozelNulla.teljesul ? 'teljesül' : 'nem teljesül'}. A nettó jelenérték {b.penzugy.kamat}% kamatlábbal és évi {b.penzugy.energiaArNovekedes}% energiaár-emelkedéssel számolt.</p>
+    </section>
+  );
+}
+
+/** A csomagok egymás mellett: a fő mutatók táblázata és a két ábra (energetikai jellemző; halmozott pénzáram). */
+function CsomagOsszehasonlitas({ alap, sorok, b, AN }: { alap: Allapot; sorok: { cs: { id: string; nev: string }; r: Ertekeles | null }[]; b: FelujitasBeallitas; AN: number }) {
+  const e0 = alap.e!;
+  const betu = (j: number) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[j] ?? String(j + 1);
+  const jo = sorok.map((x, j) => ({ ...x, j })).filter((x): x is { cs: { id: string; nev: string }; r: Ertekeles; j: number } => !!x.r?.allapot.e);
+  const epSvg = epSavSvg([{ nev: 'Jelenlegi', ep: e0.indikatorok.fajlagos.EnrenFajl, osztaly: e0.besorolas.energetikai }, ...jo.map(({ cs, r, j }) => ({ nev: `${betu(j)} – ${cs.nev}`, ep: r.allapot.e!.indikatorok.fajlagos.EnrenFajl, osztaly: r.allapot.e!.besorolas.energetikai }))], 420, 24);
+  const pSvg = penzaramSvg(jo.map(({ cs, r, j }) => ({ nev: cs.nev, szin: CSOMAG_SZIN[j % CSOMAG_SZIN.length]!, ertekek: penzaram(r.Ibrutto, r.megtakaritas, b.penzugy) })), 420, 200);
+  const cella = (fn: (r: Ertekeles) => string) => sorok.map(({ r }) => <td class="szam">{r?.allapot.e ? fn(r) : '–'}</td>);
+  return (
+    <section class="szakasz">
+      <h2>Csomagok összehasonlítása</h2>
+      <div class="tabla-gorgeto">
+        <table class="tabla">
+          <thead><tr><th></th>{sorok.map(({ cs }, j) => <th class="szam"><span style={`color:${CSOMAG_SZIN[j % CSOMAG_SZIN.length]}`}>{betu(j)}</span> – {cs.nev}</th>)}</tr></thead>
+          <tbody>
+            <tr><td>Beruházás (bruttó)</td>{cella((r) => `${Ft(r.Ibrutto)} · ${sz(r.Ibrutto / AN, 0)} Ft/m²`)}</tr>
+            <tr><td>Energetikai jellemző</td>{cella((r) => `${sz(r.allapot.e!.indikatorok.fajlagos.EnrenFajl, 1)} kWh/m²a (${r.allapot.e!.besorolas.energetikai})`)}</tr>
+            <tr><td>Csökkenés</td>{cella((r) => `−${sz((1 - r.allapot.e!.indikatorok.fajlagos.EnrenFajl / e0.indikatorok.fajlagos.EnrenFajl) * 100, 0)} %`)}</tr>
+            <tr><td>Megtakarítás</td>{cella((r) => `${Ft(r.megtakaritas)}/év`)}</tr>
+            <tr><td>Megtérülés (diszkontált)</td>{cella((r) => (r.megterules === null ? 'nem térül meg' : `${sz(r.megterules, 1)} év`))}</tr>
+            <tr><td>Nettó jelenérték ({b.penzugy.idoszak} év)</td>{sorok.map(({ r }) => <td class="szam" style={r && r.npv < 0 ? 'color:var(--hiba)' : ''}>{r?.allapot.e ? Ft(r.npv) : '–'}</td>)}</tr>
+            <tr><td>CO₂-csökkenés</td>{cella((r) => `${sz(e0.indikatorok.osszes.CO2 - r.allapot.e!.indikatorok.osszes.CO2, 0)} kg/év`)}</tr>
+            <tr><td>Jelentős felújítás / közel nulla</td>{cella((r) => `${r.allapot.e!.kovetelmeny.jelentosFelujitas.teljesul ? 'igen' : 'nem'} / ${r.allapot.e!.kovetelmeny.kozelNulla.teljesul ? 'igen' : 'nem'}`)}</tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:12px">
+        <figure style="margin:0;flex:1;min-width:280px;max-width:440px"><div class="felujitas-abra" dangerouslySetInnerHTML={{ __html: epSvg }} /><figcaption class="halkabb">Összesített energetikai jellemző és osztály</figcaption></figure>
+        <figure style="margin:0;flex:1;min-width:280px;max-width:440px"><div class="felujitas-abra" dangerouslySetInnerHTML={{ __html: pSvg }} /><figcaption class="halkabb">Halmozott diszkontált pénzáram – a nullvonal átlépése (pont) a megtérülés</figcaption></figure>
+      </div>
     </section>
   );
 }
