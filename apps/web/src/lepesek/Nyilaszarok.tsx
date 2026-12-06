@@ -157,7 +157,8 @@ export function NyilaszarokLepes({ p, modosit }: { p: Projekt; modosit: Modosit 
         </div>
         {cs ? <CsoportSzerkeszto p={p} cs={cs} modosit={modosit} mcs={mcs} kijelol={(id) => setKij({ t: 'e', id })} sablonCsere={() => setSablonNyitva('csere')}
                 torol={() => { modosit((q) => { q.nyilaszaroCsoportok = (q.nyilaszaroCsoportok ?? []).filter((c) => c.id !== cs.id); for (const x of q.nyilaszarok) if (x.csoportId === cs.id) delete x.csoportId; }); setKij(null); }} />
-          : n ? <Szerkeszto p={p} n={n} m={m} csoportok={csoportok} csoportNyit={(id) => setKij({ t: 'cs', id })} sablonCsere={() => setSablonNyitva('csere')} torol={() => { modosit((q) => { q.nyilaszarok = q.nyilaszarok.filter((x) => x.id !== n.id); }); setKij(null); }} />
+          : n ? <Szerkeszto p={p} n={n} m={m} csoportok={csoportok} csoportNyit={(id) => setKij({ t: 'cs', id })} sablonCsere={() => setSablonNyitva('csere')} torol={() => { modosit((q) => { q.nyilaszarok = q.nyilaszarok.filter((x) => x.id !== n.id); }); setKij(null); }}
+            duplikal={() => { const id = ujId(); modosit((q) => { const i = q.nyilaszarok.findIndex((z) => z.id === n.id); if (i >= 0) q.nyilaszarok.splice(i + 1, 0, { ...structuredClone(q.nyilaszarok[i]!), id, nev: `${q.nyilaszarok[i]!.nev} (másolat)` }); }); setKij({ t: 'e', id }); }} />
           : <div class="kartya halk">Válassz csoportot vagy típust, vagy vegyél fel újat.</div>}
       </div>
     </>
@@ -482,7 +483,7 @@ function CsoportSzerkeszto({ p, cs, modosit, mcs, kijelol, sablonCsere, torol }:
   );
 }
 
-function Szerkeszto({ p, n, m, torol, sablonCsere, csoportok, csoportNyit }: { p: Projekt; n: NyilaszaroTipus; m: M; torol: () => void; sablonCsere: () => void; csoportok: NyilaszaroCsoport[]; csoportNyit: (id: string) => void }) {
+function Szerkeszto({ p, n, m, torol, duplikal, sablonCsere, csoportok, csoportNyit }: { p: Projekt; n: NyilaszaroTipus; m: M; torol: () => void; duplikal: () => void; sablonCsere: () => void; csoportok: NyilaszaroCsoport[]; csoportNyit: (id: string) => void }) {
   const d = nyilaszaroAdatok(n);
   // (a 0,5 m²-es vagy kisebb ablakra nincs elemi követelmény – 9/2023. ÉKM r. 1. melléklet 1.1., a sorok „> 0,5 m²”)
   const k = kovetelmeny.alkalmazandoKovetelmeny(n.kovetelmenyKod, n.szelesseg * n.magassag);
@@ -573,7 +574,7 @@ function Szerkeszto({ p, n, m, torol, sablonCsere, csoportok, csoportNyit }: { p
             </div>
           )}
       </>}
-      <div class="gombsor"><KonyvtarbaGomb nev={n.nev + n.szelesseg + n.magassag} mentes={(irodaId) => nyilaszaroKonyvtarba(irodaId, n, d.U)} /><span style="flex:1" /><button class="gomb halk-gomb" onClick={torol}>Típus törlése</button></div>
+      <div class="gombsor"><KonyvtarbaGomb nev={n.nev + n.szelesseg + n.magassag} mentes={(irodaId) => nyilaszaroKonyvtarba(irodaId, n, d.U)} /><button class="gomb" title="Ugyanilyen típus új néven – a méret, az üvegezés, a keret és az árnyékoló is átmásolódik; az elhelyezések nem" onClick={duplikal}>Duplikálás</button><span style="flex:1" /><button class="gomb halk-gomb" onClick={torol}>Típus törlése</button></div>
     </div>
   );
 }
